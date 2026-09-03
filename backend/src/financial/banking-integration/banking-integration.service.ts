@@ -276,77 +276,94 @@ export class BankingIntegrationService {
         startLimit.setDate(today.getDate() - 60);
       }
 
-      const dataInicio = startLimit.toISOString().split('T')[0];
-      const dataFim = today.toISOString().split('T')[0];
-
       let allStatements: any[] = [];
-      let currentPage = 0;
-      let hasMore = true;
+      let totalPagesFetched = 0;
 
-      while (hasMore) {
-        log(
-          `[Sync] Fetching page ${currentPage} (Window: ${dataInicio} to ${dataFim})...`,
-        );
+      let currentStart = new Date(startLimit);
 
-        let responseData;
-        let retries = 0;
-        const maxRetries = 5;
-        while (retries < maxRetries) {
-          try {
-            responseData = await this.fetchInterStatements(
-              accessToken,
-              dataInicio,
-              dataFim,
-              certContent,
-              keyContent,
-              currentPage,
-              integration.contaBancaria?.conta,
-            );
-            break;
-          } catch (err) {
-            if (axios.isAxiosError(err) && err.response?.status === 429) {
-              retries++;
-              if (retries >= maxRetries) {
-                throw new Error(
-                  'Muitas requisições (429). Aguarde alguns minutos antes de tentar sincronizar novamente.',
-                );
-              }
-              const waitTime = retries * 5000;
-              log(
-                `[Sync] Rate limited (429). Retrying in ${waitTime / 1000}s...`,
+      while (currentStart <= today) {
+        let currentEnd = new Date(currentStart);
+        currentEnd.setDate(currentEnd.getDate() + 89);
+        if (currentEnd > today) {
+          currentEnd = new Date(today);
+        }
+
+        const dataInicio = currentStart.toISOString().split('T')[0];
+        const dataFim = currentEnd.toISOString().split('T')[0];
+
+        let currentPage = 0;
+        let hasMore = true;
+
+        while (hasMore) {
+          log(
+            `[Sync] Fetching page ${currentPage} (Window: ${dataInicio} to ${dataFim})...`,
+          );
+
+          let responseData;
+          let retries = 0;
+          const maxRetries = 5;
+          while (retries < maxRetries) {
+            try {
+              responseData = await this.fetchInterStatements(
+                accessToken,
+                dataInicio,
+                dataFim,
+                certContent,
+                keyContent,
+                currentPage,
+                integration.contaBancaria?.conta,
               );
-              await new Promise((resolve) => setTimeout(resolve, waitTime));
-            } else {
-              throw err;
+              break;
+            } catch (err) {
+              if (axios.isAxiosError(err) && err.response?.status === 429) {
+                retries++;
+                if (retries >= maxRetries) {
+                  throw new Error(
+                    'Muitas requisições (429). Aguarde alguns minutos antes de tentar sincronizar novamente.',
+                  );
+                }
+                const waitTime = retries * 5000;
+                log(
+                  `[Sync] Rate limited (429). Retrying in ${waitTime / 1000}s...`,
+                );
+                await new Promise((resolve) => setTimeout(resolve, waitTime));
+              } else {
+                throw err;
+              }
             }
           }
+
+          if (!responseData)
+            throw new Error('API do banco retornou uma resposta vazia.');
+
+          const pageTrans = responseData.transacoes || [];
+          allStatements = [...allStatements, ...pageTrans];
+          log(`[Sync] Page ${currentPage} returned ${pageTrans.length} items.`);
+
+          totalPagesFetched++;
+
+          // Inter V2 Extrato API ignores pagina/tamanhoPagina and returns all items for the period.
+          // If we check pageTrans.length < pageSize, we get stuck in an infinite loop when it returns > pageSize items.
+          // We now break immediately unless totalPaginas is explicitly provided and we haven't reached the end.
+          if (
+            responseData.totalPaginas === undefined ||
+            currentPage >= responseData.totalPaginas - 1
+          ) {
+            hasMore = false;
+          } else {
+            currentPage++;
+            await new Promise((resolve) => setTimeout(resolve, 1000)); // 1s cooldown
+          }
+
+          if (currentPage > 50) hasMore = false;
         }
 
-        if (!responseData)
-          throw new Error('API do banco retornou uma resposta vazia.');
-
-        const pageTrans = responseData.transacoes || [];
-        allStatements = [...allStatements, ...pageTrans];
-        log(`[Sync] Page ${currentPage} returned ${pageTrans.length} items.`);
-
-        // Inter V2 Extrato API ignores pagina/tamanhoPagina and returns all items for the period.
-        // If we check pageTrans.length < pageSize, we get stuck in an infinite loop when it returns > pageSize items.
-        // We now break immediately unless totalPaginas is explicitly provided and we haven't reached the end.
-        if (
-          responseData.totalPaginas === undefined ||
-          currentPage >= responseData.totalPaginas - 1
-        ) {
-          hasMore = false;
-        } else {
-          currentPage++;
-          await new Promise((resolve) => setTimeout(resolve, 1000)); // 1s cooldown
-        }
-
-        if (currentPage > 50) hasMore = false;
+        currentStart = new Date(currentEnd);
+        currentStart.setDate(currentStart.getDate() + 1);
       }
 
       log(
-        `[Sync] Fetched total of ${allStatements.length} transactions across ${currentPage + 1} pages.`,
+        `[Sync] Fetched total of ${allStatements.length} transactions across ${totalPagesFetched} pages.`,
       );
 
       let importedCount = 0;

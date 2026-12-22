@@ -276,7 +276,9 @@ export class DrePage implements OnInit {
         subcategoria,
         dataInicio: this.filters.dataInicio,
         dataFim: this.filters.dataFim,
-        regime: this.filters.regime
+        regime: this.filters.regime,
+        centroCustoId: this.filters.centroCustoId,
+        contaBancariaId: this.filters.contaBancariaId
       }
     });
     await modal.present();

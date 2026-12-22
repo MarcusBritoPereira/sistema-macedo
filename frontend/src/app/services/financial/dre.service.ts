@@ -23,6 +23,6 @@ export class DreService {
   }
 
   obterDetalhes(params: any): Observable<any[]> {
-    return this.api.post<any[]>('financial/dre/detalhes', params);
+    return this.api.get<any[]>('financial/dre/detalhes', params);
   }
 }

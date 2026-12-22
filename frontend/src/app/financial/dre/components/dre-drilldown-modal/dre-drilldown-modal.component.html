@@ -29,7 +29,7 @@
         <span class="valor" [class.text-danger]="item.valor < 0">
           {{ item.valor | currency:'BRL' }}
         </span>
-        <ion-button fill="clear" size="small" (click)="editarLancamento(item.id)" *ngIf="item.id">
+        <ion-button fill="clear" size="small" (click)="editarLancamento(item.id, item.tipo)" *ngIf="item.id">
           <ion-icon name="create-outline"></ion-icon>
           Editar
         </ion-button>

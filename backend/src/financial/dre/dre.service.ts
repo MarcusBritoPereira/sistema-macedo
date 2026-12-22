@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, ClassificacaoDRE } from '@prisma/client';
+import { Prisma, ClassificacaoDRE, StatusLancamento } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { GerarDreDto, DRERegime, DREGranularidade } from './dto/gerar-dre.dto';
 import {
@@ -12,9 +12,28 @@ import {
   isBefore,
   isSameDay,
   getQuarter,
+  parseISO,
+  startOfMonth,
+  startOfQuarter,
+  startOfYear,
 } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { DREDetalhesDto } from './dto/dre-detalhes.dto';
+
+type DreItem = {
+  lancamentoId: string;
+  tipo: string;
+  valor: number;
+  categoria: ClassificacaoDRE;
+  subcategoria: string;
+  data: Date;
+  descricao: string;
+  cliente: string | null;
+  centroCusto: string | null;
+};
+
+/** Conciliado é um pagamento confirmado pelo banco; também entra no caixa. */
+const STATUS_PAGOS: StatusLancamento[] = ['REALIZADO', 'CONCILIADO'];
 
 @Injectable()
 export class DreService {
@@ -36,6 +55,144 @@ export class DreService {
 
     processar(centroCustoId);
     return filhos;
+  }
+
+  /** Fonte única do relatório e dos detalhes, para os dois sempre baterem. */
+  private async carregarItens(filtro: {
+    regime: DRERegime;
+    start: Date;
+    end: Date;
+    centroCustoId?: string;
+    contaBancariaId?: string;
+  }): Promise<DreItem[]> {
+    const caixa = filtro.regime === DRERegime.CAIXA;
+    const periodo = { gte: filtro.start, lte: filtro.end };
+    const centros = filtro.centroCustoId
+      ? { in: await this.obterIdsHierarquia(filtro.centroCustoId) }
+      : undefined;
+
+    // Lançamentos criados na conciliação não guardam a conta; ela vem do extrato.
+    const daConta: Prisma.LancamentoFinanceiroWhereInput =
+      filtro.contaBancariaId
+        ? {
+            OR: [
+              { contaBancariaId: filtro.contaBancariaId },
+              {
+                contaBancariaId: null,
+                conciliacoes: {
+                  some: {
+                    extratoBancario: {
+                      importacao: { contaBancariaId: filtro.contaBancariaId },
+                    },
+                  },
+                },
+              },
+            ],
+          }
+        : {};
+
+    const lancamentos = await this.prisma.lancamentoFinanceiro.findMany({
+      where: {
+        ...daConta,
+        ...(caixa
+          ? {
+              AND: {
+                OR: [
+                  {
+                    status: { in: STATUS_PAGOS },
+                    recebimentos: { none: {} },
+                    dataPagamento: periodo,
+                  },
+                  // Recebimento parcial: cada parcela conta na data em que entrou.
+                  {
+                    status: { not: 'CANCELADO' },
+                    recebimentos: { some: { dataRecebimento: periodo } },
+                  },
+                ],
+              },
+            }
+          : { status: { not: 'CANCELADO' }, dataCompetencia: periodo }),
+      },
+      include: {
+        categoria: true,
+        cliente: true,
+        centroCusto: true,
+        recebimentos: true,
+        rateios: { include: { categoriaFinanceira: true, centroCusto: true } },
+      },
+    });
+
+    const itens: DreItem[] = [];
+    for (const l of lancamentos) {
+      const parcelas =
+        caixa && l.recebimentos.length > 0
+          ? l.recebimentos
+              .filter(
+                (r) =>
+                  r.dataRecebimento >= filtro.start &&
+                  r.dataRecebimento <= filtro.end,
+              )
+              .map((r) => ({ valor: Number(r.valor), data: r.dataRecebimento }))
+          : [
+              {
+                valor: Number(l.valor),
+                data: (caixa ? l.dataPagamento : l.dataCompetencia)!,
+              },
+            ];
+
+      const partes =
+        l.rateios.length > 0
+          ? l.rateios.map((r) => ({
+              valor: Number(r.valor),
+              centroCustoId: r.centroCustoId,
+              centroCusto: r.centroCusto?.nome,
+              categoria: this.classificar(
+                r.categoriaFinanceira?.classificacao,
+                r.categoria,
+              ),
+              subcategoria:
+                r.subcategoria || r.categoriaFinanceira?.nome || 'Outros',
+            }))
+          : [
+              {
+                valor: Number(l.valor),
+                centroCustoId: l.centroCustoId,
+                centroCusto: l.centroCusto?.nome,
+                categoria: this.classificar(l.categoria?.classificacao),
+                subcategoria: l.categoria?.nome || 'Não categorizado',
+              },
+            ];
+
+      for (const parcela of parcelas) {
+        const proporcao = Number(l.valor) ? parcela.valor / Number(l.valor) : 0;
+        for (const parte of partes) {
+          if (
+            centros &&
+            !(parte.centroCustoId && centros.in.includes(parte.centroCustoId))
+          )
+            continue;
+          itens.push({
+            lancamentoId: l.id,
+            tipo: l.tipo,
+            valor: parte.valor * proporcao,
+            categoria: parte.categoria,
+            subcategoria: parte.subcategoria,
+            data: parcela.data,
+            descricao: l.descricao,
+            cliente: l.cliente?.nomeFantasia || l.cliente?.razaoSocial || null,
+            centroCusto: parte.centroCusto || null,
+          });
+        }
+      }
+    }
+    return itens;
+  }
+
+  /** Usa a primeira classificação válida, dando preferência à atual da categoria. */
+  private classificar(...opcoes: (string | null | undefined)[]) {
+    const validas = Object.values(ClassificacaoDRE) as string[];
+    return (opcoes.find((o) => o && validas.includes(o)) ||
+      'OUTROS') as ClassificacaoDRE;
   }
 
   async gerar(dto: GerarDreDto) {
@@ -60,81 +217,28 @@ export class DreService {
       `[DRE] Iniciando geração: ${regime} ${granularidade} [${dataInicio} - ${dataFim}]`,
     );
 
-    const start = startOfDay(new Date(dataInicio));
-    const end = endOfDay(new Date(dataFim));
-
-    const dateField =
-      regime === DRERegime.CAIXA ? 'dataPagamento' : 'dataCompetencia';
-
-    const costCenterIds = centroCustoId
-      ? await this.obterIdsHierarquia(centroCustoId)
-      : undefined;
-
-    const rateiosRaw = await this.prisma.rateioLancamento.findMany({
-      where: {
-        ...(costCenterIds ? { centroCustoId: { in: costCenterIds } } : {}),
-        lancamento: {
-          [dateField]: {
-            gte: start,
-            lte: end,
-          },
-          status:
-            regime === DRERegime.CAIXA ? 'REALIZADO' : { not: 'CANCELADO' },
-          ...(contaBancariaId ? { contaBancariaId } : {}),
-        },
-      },
-      include: {
-        lancamento: true,
-      },
+    const start = startOfDay(parseISO(dataInicio));
+    const end = endOfDay(parseISO(dataFim));
+    const normalizedData = await this.carregarItens({
+      regime,
+      start,
+      end,
+      centroCustoId,
+      contaBancariaId,
     });
-
-    const lancamentosSemRateio =
-      await this.prisma.lancamentoFinanceiro.findMany({
-        where: {
-          [dateField]: {
-            gte: start,
-            lte: end,
-          },
-          status:
-            regime === DRERegime.CAIXA ? 'REALIZADO' : { not: 'CANCELADO' },
-          rateios: { none: {} },
-          ...(costCenterIds ? { centroCustoId: { in: costCenterIds } } : {}),
-          ...(contaBancariaId ? { contaBancariaId } : {}),
-        },
-        include: {
-          categoria: true,
-        },
-      });
-
-    const classificationKeys = Object.values(ClassificacaoDRE);
-    const normalizedData = [
-      ...rateiosRaw.map((r: any) => ({
-        valor: Number(r.valor),
-        categoria: (classificationKeys.includes(r.categoria)
-          ? r.categoria
-          : 'OUTROS') as ClassificacaoDRE,
-        subcategoria: r.subcategoria || 'Outros',
-        data: r.lancamento[dateField],
-      })),
-      ...lancamentosSemRateio.map((l: any) => ({
-        valor: Number(l.valor),
-        categoria: (l.categoria?.classificacao &&
-        classificationKeys.includes(l.categoria.classificacao)
-          ? l.categoria.classificacao
-          : 'OUTROS') as ClassificacaoDRE,
-        subcategoria: l.categoria?.nome || 'Não categorizado',
-        data: l[dateField],
-      })),
-    ];
 
     const periodos = this.getPeriodKeys(start, end, granularidade);
     const result = this.initializeResultStructure(periodos, dto);
 
     for (const item of normalizedData) {
       const pKey = this.getPeriodKey(item.data, granularidade);
-      const cat = result.data[item.categoria] ? item.categoria : 'OUTROS';
+      const cat = item.categoria;
 
-      if (!result.data[cat]) continue;
+      if (cat === 'OUTROS') {
+        if (item.tipo === 'RECEITA')
+          result.naoClassificado.receitas += item.valor;
+        else result.naoClassificado.despesas += item.valor;
+      }
 
       result.data[cat].periodos[pKey] =
         (result.data[cat].periodos[pKey] || 0) + item.valor;
@@ -172,58 +276,30 @@ export class DreService {
       return cached.payload;
     }
 
-    const start = startOfDay(new Date(dto.dataInicio));
-    const end = endOfDay(new Date(dto.dataFim));
-    const dateField =
-      dto.regime === DRERegime.CAIXA ? 'dataPagamento' : 'dataCompetencia';
-
-    const costCenterIds = dto.centroCustoId
-      ? await this.obterIdsHierarquia(dto.centroCustoId)
-      : undefined;
-
-    const where: any = {
-      categoria: dto.categoria,
-      ...(dto.subcategoria ? { subcategoria: dto.subcategoria } : {}),
-      ...(costCenterIds ? { centroCustoId: { in: costCenterIds } } : {}),
-      lancamento: {
-        [dateField]: {
-          gte: start,
-          lte: end,
-        },
-        ...(dto.contaBancariaId
-          ? { contaBancariaId: dto.contaBancariaId }
-          : {}),
-      },
-    };
-
-    const itens = await (this.prisma as any).rateioLancamento.findMany({
-      where,
-      include: {
-        lancamento: {
-          include: {
-            cliente: true,
-            centroCusto: true,
-          },
-        },
-      },
-      orderBy: {
-        lancamento: {
-          [dateField]: 'asc',
-        },
-      },
+    const itens = await this.carregarItens({
+      regime: dto.regime,
+      start: startOfDay(parseISO(dto.dataInicio)),
+      end: endOfDay(parseISO(dto.dataFim)),
+      centroCustoId: dto.centroCustoId,
+      contaBancariaId: dto.contaBancariaId,
     });
 
-    const detalhes = itens.map((item: any) => ({
-      id: item.lancamento.id,
-      data: item.lancamento[dateField] as Date,
-      descricao: item.lancamento.descricao,
-      valor: Number(item.valor),
-      cliente:
-        item.lancamento.cliente?.nomeFantasia ||
-        item.lancamento.cliente?.razaoSocial ||
-        null,
-      centro_custo: item.lancamento.centroCusto?.nome || null,
-    }));
+    const detalhes = itens
+      .filter(
+        (item) =>
+          item.categoria === dto.categoria &&
+          (!dto.subcategoria || item.subcategoria === dto.subcategoria),
+      )
+      .sort((x, y) => x.data.getTime() - y.data.getTime())
+      .map((item) => ({
+        id: item.lancamentoId,
+        tipo: item.tipo,
+        data: item.data,
+        descricao: item.descricao,
+        valor: item.valor,
+        cliente: item.cliente,
+        centro_custo: item.centroCusto,
+      }));
 
     const detalhesFinais = detalhes;
 
@@ -250,7 +326,13 @@ export class DreService {
     gran: DREGranularidade,
   ): string[] {
     const keys: string[] = [];
-    let current = start;
+    // Parte do início do período: do dia 15 ao dia 10, somar meses pularia o último.
+    let current =
+      gran === DREGranularidade.MENSAL
+        ? startOfMonth(start)
+        : gran === DREGranularidade.TRIMESTRAL
+          ? startOfQuarter(start)
+          : startOfYear(start);
 
     while (isBefore(current, end) || isSameDay(current, end)) {
       keys.push(this.getPeriodKey(current, gran));
@@ -289,6 +371,8 @@ export class DreService {
     return {
       periodos,
       data,
+      // OUTROS não entra em nenhuma linha do resultado; a tela avisa quanto ficou de fora.
+      naoClassificado: { receitas: 0, despesas: 0 },
       totais: {
         receitaBruta: {
           total: 0,
@@ -459,13 +543,19 @@ export class DreService {
       ).reduce((a: number, b: any) => a + Number(b), 0);
     }
 
-    for (const key of Object.keys(result.margens)) {
-      const avg = Object.values(result.margens[key].periodos).reduce(
-        (a: number, b: any) => a + Number(b),
-        0,
-      ) as number;
+    // Margem do período inteiro = total sobre total; a média dos meses distorce.
+    const bases: Record<string, [string, string]> = {
+      receitaLiquida: ['receitaLiquida', 'receitaBruta'],
+      bruta: ['lucroBruto', 'receitaLiquida'],
+      resultadoOperacional: ['resultadoOperacional', 'receitaLiquida'],
+      liquida: ['resultadoLiquido', 'receitaLiquida'],
+      resultadoFinal: ['resultadoFinal', 'receitaLiquida'],
+      lair: ['lair', 'receitaLiquida'],
+    };
+    for (const [key, [valor, base]] of Object.entries(bases)) {
+      const totalBase = result.totais[base].total;
       result.margens[key].total =
-        periodos.length > 0 ? avg / periodos.length : 0;
+        totalBase > 0 ? (result.totais[valor].total / totalBase) * 100 : 0;
     }
 
     console.log(`[DRE] Finalizando: ${periodos.length} períodos calculados`);

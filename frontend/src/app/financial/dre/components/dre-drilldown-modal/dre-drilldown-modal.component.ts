@@ -17,6 +17,8 @@ export class DreDrilldownModalComponent implements OnInit {
   @Input() dataInicio!: string;
   @Input() dataFim!: string;
   @Input() regime!: string;
+  @Input() centroCustoId?: string;
+  @Input() contaBancariaId?: string;
 
   lancamentos: any[] = [];
   loading = true;
@@ -35,7 +37,10 @@ export class DreDrilldownModalComponent implements OnInit {
     this.loading = true;
     this.dreService.obterDetalhes({
       categoria: this.categoria,
-      subcategoria: this.subcategoria,
+      // Parâmetro vazio iria na URL como "undefined"
+      ...(this.subcategoria && { subcategoria: this.subcategoria }),
+      ...(this.centroCustoId && { centroCustoId: this.centroCustoId }),
+      ...(this.contaBancariaId && { contaBancariaId: this.contaBancariaId }),
       dataInicio: this.dataInicio,
       dataFim: this.dataFim,
       regime: this.regime
@@ -55,11 +60,10 @@ export class DreDrilldownModalComponent implements OnInit {
     this.modalCtrl.dismiss();
   }
 
-  editarLancamento(id: string) {
+  editarLancamento(id: string, tipo: string) {
     this.modalCtrl.dismiss();
-    // Assuming we don't have the exact ID in details, wait, the details endpoint needs to return the lancamentoId!
     if (id) {
-      this.router.navigate(['/financial/detail', id], { queryParams: { action: 'rateio' } });
+      this.router.navigate(['/financial', tipo === 'RECEITA' ? 'receivables' : 'payables', id]);
     }
   }
 }

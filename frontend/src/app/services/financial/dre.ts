@@ -16,6 +16,7 @@ export interface DRECategoria {
 }
 
 export interface DREResult {
+  naoClassificado?: { receitas: number; despesas: number };
   periodos: string[];
   data: {
     [key: string]: DRECategoria;

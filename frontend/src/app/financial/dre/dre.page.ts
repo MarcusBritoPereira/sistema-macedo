@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { IonicModule, LoadingController, ModalController } from '@ionic/angular';
 import { DreService } from '../../services/financial/dre.service';
 import { FinancialService, BankAccount } from '../../services/financial/financial';
@@ -73,8 +74,10 @@ export class DrePage implements OnInit {
     private dreService: DreService,
     private financialService: FinancialService,
     private categoriesService: CategoriesService,
-    private modalCtrl: ModalController
+    private modalCtrl: ModalController,
+    route: ActivatedRoute
   ) {
+    if (route.snapshot.queryParamMap.get('aba') === 'config') this.activeTab = 'config';
     const today = new Date();
     const startDate = subMonths(today, 6);
     const firstDay = startOfMonth(startDate);

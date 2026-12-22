@@ -32,6 +32,7 @@ import {
 } from 'ionicons/icons';
 import { FinancialDashboardService, FinancialDashboardData } from '../../services/financial/financial-dashboard.service';
 import { AuthService } from '../../services/auth/auth.service';
+import { PendenciasAlertComponent } from './pendencias-alert/pendencias-alert.component';
 
 Chart.register(...registerables);
 
@@ -46,7 +47,8 @@ Chart.register(...registerables);
     IonContent,
     IonButton,
     IonIcon,
-    IonSpinner
+    IonSpinner,
+    PendenciasAlertComponent
   ],
   templateUrl: './dashboard.page.html',
   styleUrls: ['./dashboard.page.scss']

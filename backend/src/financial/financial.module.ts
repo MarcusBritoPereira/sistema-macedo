@@ -24,6 +24,8 @@ import { ReportsService } from './reports/reports.service';
 import { FinancialCacheInterceptor } from '../common/interceptors/financial-cache.interceptor';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ObrasModule } from './obras/obras.module';
+import { PendenciasController } from './pendencias/pendencias.controller';
+import { PendenciasService } from './pendencias/pendencias.service';
 
 @Module({
   providers: [
@@ -31,6 +33,7 @@ import { ObrasModule } from './obras/obras.module';
     CashFlowService,
     FinancialDashboardService,
     ReportsService,
+    PendenciasService,
     {
       provide: APP_INTERCEPTOR,
       useClass: FinancialCacheInterceptor,
@@ -42,6 +45,7 @@ import { ObrasModule } from './obras/obras.module';
     CashFlowController,
     FinancialDashboardController,
     ReportsController,
+    PendenciasController,
   ],
   imports: [
     CategoriesModule,

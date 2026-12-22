@@ -1,0 +1,56 @@
+<section class="pendencias" *ngIf="pendencias && quantidade > 0" aria-labelledby="pendencias-titulo">
+  <h2 id="pendencias-titulo">
+    {{ quantidade === 1 ? '1 pendência para resolver' : quantidade + ' pendências para resolver' }}
+  </h2>
+
+  <details *ngIf="pendencias.desconciliados.length as total">
+    <summary>
+      <strong>{{ total === 1 ? '1 movimentação foi desconciliada' : total + ' movimentações foram desconciliadas' }} e ainda não {{ total === 1 ? 'voltou' : 'voltaram' }}</strong>
+      <span>Concilie de novo na categoria certa.</span>
+    </summary>
+    <div class="lista">
+      <table>
+        <thead><tr><th>Data</th><th>Descrição no banco</th><th class="valor">Valor</th><th></th></tr></thead>
+        <tbody>
+          <tr *ngFor="let item of pendencias.desconciliados">
+            <td>{{ item.data | date: 'dd/MM/yyyy' : 'UTC' }}</td>
+            <td>{{ item.descricao }}</td>
+            <td class="valor">{{ item.valor | currency: 'BRL' }}</td>
+            <td><a routerLink="/financial/reconciliation" [queryParams]="{ accountId: item.contaBancariaId, busca: item.descricao }">Conciliar</a></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <details *ngIf="dreIncompleto">
+    <summary>
+      <strong>O DRE de {{ pendencias.dre.ano }} está incompleto</strong>
+      <span>Ficaram de fora {{ pendencias.dre.despesas | currency: 'BRL' }} em despesas e {{ pendencias.dre.receitas | currency: 'BRL' }} em receitas.</span>
+    </summary>
+    <p>
+      {{ pendencias.dre.categorias }} categorias em uso estão sem classificação. Escolha a linha do DRE de cada uma, de preferência com o contador.
+      <a routerLink="/financial/dre" [queryParams]="{ aba: 'config' }">Classificar categorias</a>
+    </p>
+  </details>
+
+  <details *ngIf="pendencias.duplicados.length as total">
+    <summary>
+      <strong>{{ total === 1 ? '1 lançamento parece' : total + ' lançamentos parecem' }} em dobro</strong>
+      <span>Somam {{ totalDuplicado | currency: 'BRL' }} a mais. Confira a lista antes de excluir.</span>
+    </summary>
+    <div class="lista">
+      <table>
+        <thead><tr><th>Data</th><th>Lançamento que sobra</th><th>Já conciliado como</th><th class="valor">Valor</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let item of pendencias.duplicados">
+            <td>{{ item.data | date: 'dd/MM/yyyy' : 'UTC' }}</td>
+            <td>{{ item.descricao }}<small>{{ item.categoria || 'Sem categoria' }}</small></td>
+            <td>{{ item.descricaoConciliado }}<small>{{ item.categoriaConciliado || 'Sem categoria' }}</small></td>
+            <td class="valor">{{ item.valor | currency: 'BRL' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>

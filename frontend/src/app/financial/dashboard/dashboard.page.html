@@ -39,6 +39,8 @@
       </div>
     </header>
 
+    <app-pendencias-alert></app-pendencias-alert>
+
     <section class="cards-grid" *ngIf="cards.length">
       <div class="summary-card" *ngFor="let card of cards">
         <div class="icon-circle" [class.dark]="!card.primary">

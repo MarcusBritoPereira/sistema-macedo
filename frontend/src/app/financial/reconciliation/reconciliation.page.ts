@@ -149,6 +149,7 @@ export class ReconciliationPage implements OnInit, OnDestroy {
         this.loadClients();
         this.route.queryParams.subscribe(params => {
             const accId = params['accountId'];
+            if (params['busca']) this.searchTerm = params['busca'];
             this.loadAccounts(accId);
         });
 

@@ -12,6 +12,10 @@
 <ion-content class="ion-padding">
     <div class="form-container">
 
+        <p *ngIf="isConciliado">
+            Lançamento conciliado: valor, tipo, vencimento e status vêm do banco e não podem ser alterados aqui.
+        </p>
+
         <!-- Descrição -->
         <ion-item fill="outline" class="input-item">
             <ion-label position="stacked">Descrição *</ion-label>
@@ -23,6 +27,7 @@
             <ion-item fill="outline" class="input-item">
                 <ion-label position="stacked">Valor (R$) *</ion-label>
                 <ion-input type="text"
+                           [disabled]="isConciliado"
                            [value]="valorStr"
                            (ionInput)="onValorInput($event)"
                            (ionBlur)="onValorBlur($event)"
@@ -33,7 +38,7 @@
             <!-- Tipo -->
             <ion-item fill="outline" class="input-item">
                 <ion-label position="stacked">Tipo</ion-label>
-                <ion-select [(ngModel)]="formData.tipo" interface="popover">
+                <ion-select [(ngModel)]="formData.tipo" [disabled]="isConciliado" interface="popover">
                     <ion-select-option value="RECEITA">Receita</ion-select-option>
                     <ion-select-option value="DESPESA">Despesa</ion-select-option>
                 </ion-select>
@@ -44,14 +49,14 @@
             <!-- Data Vencimento -->
             <ion-item fill="outline" class="input-item">
                 <ion-label position="stacked">Vencimento *</ion-label>
-                <ion-input type="date" [(ngModel)]="formData.dataVencimento"></ion-input>
+                <ion-input type="date" [(ngModel)]="formData.dataVencimento" [disabled]="isConciliado"></ion-input>
                 <!-- Fallback to simple date input for simplicity if ion-datetime is complex in modal -->
             </ion-item>
 
             <!-- Status -->
             <ion-item fill="outline" class="input-item">
                 <ion-label position="stacked">Status</ion-label>
-                <ion-select [(ngModel)]="formData.status" interface="popover">
+                <ion-select [(ngModel)]="formData.status" [disabled]="isConciliado" interface="popover">
                     <ion-select-option value="PREVISTO">Previsto</ion-select-option>
                     <ion-select-option value="REALIZADO">Realizado</ion-select-option>
                     <ion-select-option value="CONCILIADO" disabled>Conciliado (Auto)</ion-select-option>

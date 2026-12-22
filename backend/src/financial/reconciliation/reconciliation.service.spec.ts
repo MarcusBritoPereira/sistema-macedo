@@ -66,7 +66,10 @@ describe('ReconciliationService - Business Logic', () => {
         findMany: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        delete: jest.fn(),
       },
+      logAuditoria: { create: jest.fn() },
+      dreCache: { deleteMany: jest.fn() },
       conciliacaoBancaria: {
         create: jest.fn(),
         findUnique: jest.fn(),
@@ -197,28 +200,101 @@ describe('ReconciliationService - Business Logic', () => {
       );
     });
 
-    it('reverts lancamento to REALIZADO on unlink', async () => {
-      const mockLink = {
+    const semVinculos = {
+      conciliacoes: 1,
+      recebimentos: 0,
+      movimentosEstoque: 0,
+      documentosEstoque: 0,
+    };
+    const criado = {
+      ...mockLancamento,
+      tipo: 'DESPESA',
+      status: 'CONCILIADO',
+      observacoes: 'Criado via conciliação bancária: X',
+      rateios: [],
+      parcelaObra: null,
+      _count: semVinculos,
+    };
+    const mockLink = (type: string) =>
+      (prisma.conciliacaoBancaria.findUnique as jest.Mock).mockResolvedValue({
         id: 'conc-01',
+        type,
         extratoBancarioId: 'stmt-001',
         lancamentoFinanceiroId: 'lanc-001',
-      };
-      (prisma.conciliacaoBancaria.findUnique as jest.Mock).mockResolvedValue(
-        mockLink,
-      );
-      (prisma.conciliacaoBancaria.delete as jest.Mock).mockResolvedValue({});
-      (prisma.extratoBancario.update as jest.Mock).mockResolvedValue({});
-      (prisma.lancamentoFinanceiro.update as jest.Mock).mockResolvedValue({});
+        lancamentoFinanceiro: { status: 'CONCILIADO' },
+        extratoBancario: { descricao: 'PIX X' },
+        recebimento: null,
+      });
+    const mockCriado = (over = {}) =>
+      (prisma.lancamentoFinanceiro.findUnique as jest.Mock).mockResolvedValue({
+        ...criado,
+        ...over,
+      });
+    const expectMantido = () => {
+      expect(prisma.lancamentoFinanceiro.delete).not.toHaveBeenCalled();
+      expect(prisma.lancamentoFinanceiro.update).toHaveBeenCalledWith({
+        where: { id: 'lanc-001' },
+        data: { status: 'REALIZADO' },
+      });
+    };
 
+    it('keeps a pre-existing lancamento as REALIZADO', async () => {
+      mockLink('MANUAL_LINK');
       const result = await service.unlink('conc-01', 'user-01');
-      expect(result).toEqual({ success: true });
+      expect(result).toEqual({
+        success: true,
+        statusLancamento: 'REALIZADO',
+        lancamentoExcluido: false,
+      });
+      expectMantido();
+    });
 
-      expect(prisma.lancamentoFinanceiro.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: 'lanc-001' },
-          data: { status: 'REALIZADO' },
+    it('deletes the lancamento created by the reconciliation and keeps a copy', async () => {
+      mockLink('MANUAL_CREATE');
+      mockCriado();
+      const result = await service.unlink('conc-01', 'user-01');
+      expect(result.lancamentoExcluido).toBe(true);
+      expect(prisma.lancamentoFinanceiro.delete).toHaveBeenCalledWith({
+        where: { id: 'lanc-001' },
+      });
+      expect(prisma.logAuditoria.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          registroId: 'lanc-001',
+          valorAntigo: JSON.stringify(criado),
         }),
-      );
+      });
+    });
+
+    it.each([
+      ['stock', { _count: { ...semVinculos, movimentosEstoque: 1 } }],
+      [
+        'another reconciliation',
+        { _count: { ...semVinculos, conciliacoes: 2 } },
+      ],
+      ['an installment', { parcelaObra: { id: 'parcela-01' } }],
+    ])('keeps a created lancamento that is linked to %s', async (_n, over) => {
+      mockLink('MANUAL_CREATE');
+      mockCriado(over);
+      await service.unlink('conc-01', 'user-01');
+      expectMantido();
+    });
+
+    it('deletes both sides of a transfer', async () => {
+      mockLink('MANUAL_CREATE');
+      mockCriado({ observacoes: 'Transferência conciliada: PIX X' });
+      (prisma.lancamentoFinanceiro.findMany as jest.Mock).mockResolvedValue([
+        { ...criado, id: 'par', _count: { ...semVinculos, conciliacoes: 0 } },
+      ]);
+      await service.unlink('conc-01', 'user-01');
+      expect(prisma.lancamentoFinanceiro.delete).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps both sides of a transfer when the pair is ambiguous', async () => {
+      mockLink('MANUAL_CREATE');
+      mockCriado({ observacoes: 'Transferência conciliada: PIX X' });
+      (prisma.lancamentoFinanceiro.findMany as jest.Mock).mockResolvedValue([]);
+      await service.unlink('conc-01', 'user-01');
+      expectMantido();
     });
   });
 

@@ -1379,6 +1379,63 @@ export class ReconciliationService {
     });
   }
 
+  /**
+   * Quando a conciliação criou o próprio lançamento (MANUAL_CREATE), desfazê-la
+   * precisa remover esse lançamento: se ele ficasse como REALIZADO, conciliar o
+   * extrato outra vez duplicaria a despesa ou receita.
+   *
+   * Retorna os lançamentos a excluir, ou uma lista vazia quando for mais seguro
+   * manter o lançamento.
+   */
+  private async findLancamentosCriadosPelaConciliacao(tx: any, link: any) {
+    if (link.type !== 'MANUAL_CREATE' || link.recebimento) return [];
+
+    const include = {
+      rateios: true,
+      _count: {
+        select: {
+          conciliacoes: true,
+          recebimentos: true,
+          movimentosEstoque: true,
+          documentosEstoque: true,
+        },
+      },
+      parcelaObra: { select: { id: true } },
+    };
+    const temOutrosVinculos = (lancamento: any, conciliacoes: number) =>
+      lancamento._count.conciliacoes !== conciliacoes ||
+      lancamento._count.recebimentos > 0 ||
+      lancamento._count.movimentosEstoque > 0 ||
+      lancamento._count.documentosEstoque > 0 ||
+      Boolean(lancamento.parcelaObra);
+
+    const lancamento = await tx.lancamentoFinanceiro.findUnique({
+      where: { id: link.lancamentoFinanceiroId },
+      include,
+    });
+    if (!lancamento || temOutrosVinculos(lancamento, 1)) return [];
+
+    const ehTransferencia = lancamento.observacoes?.startsWith(
+      'Transferência conciliada:',
+    );
+    if (!ehTransferencia) return [lancamento];
+
+    // Transferência gera um par de lançamentos: ou saem os dois, ou nenhum.
+    const pares = await tx.lancamentoFinanceiro.findMany({
+      where: {
+        id: { not: lancamento.id },
+        tipo: lancamento.tipo === 'RECEITA' ? 'DESPESA' : 'RECEITA',
+        valor: lancamento.valor,
+        dataPagamento: lancamento.dataPagamento,
+        observacoes: `Transferência gerada via conciliação: ${link.extratoBancario.descricao}`,
+      },
+      include,
+    });
+    if (pares.length !== 1 || temOutrosVinculos(pares[0], 0)) return [];
+
+    return [lancamento, pares[0]];
+  }
+
   async unlink(conciliacaoId: string, userId?: string) {
     return this.prisma.$transaction(async (tx) => {
       const link = await tx.conciliacaoBancaria.findUnique({
@@ -1388,6 +1445,7 @@ export class ReconciliationService {
         include: {
           recebimento: true,
           lancamentoFinanceiro: true,
+          extratoBancario: { select: { descricao: true } },
         },
       });
 
@@ -1396,6 +1454,10 @@ export class ReconciliationService {
       }
 
       const eraRecebimentoContaReceber = Boolean(link.recebimento);
+      // Sem usuário não há como guardar a cópia no histórico, então nada é excluído.
+      const lancamentosExcluir = userId
+        ? await this.findLancamentosCriadosPelaConciliacao(tx, link)
+        : [];
 
       await tx.conciliacaoBancaria.delete({
         where: {
@@ -1414,7 +1476,28 @@ export class ReconciliationService {
 
       let valorNovo = 'REALIZADO';
 
-      if (eraRecebimentoContaReceber) {
+      if (lancamentosExcluir.length > 0) {
+        valorNovo = 'EXCLUIDO';
+
+        for (const lancamento of lancamentosExcluir) {
+          await tx.lancamentoFinanceiro.delete({
+            where: { id: lancamento.id },
+          });
+
+          await tx.logAuditoria.create({
+            data: {
+              acao: `Excluiu o ${lancamento.tipo === 'RECEITA' ? 'recebimento' : 'pagamento'} "${lancamento.descricao}"`,
+              tabela: 'lancamentos_financeiros',
+              registroId: lancamento.id,
+              valorAntigo: JSON.stringify(lancamento),
+              motivo: `Exclusão automática: lançamento criado pela conciliação ${conciliacaoId}, que foi desfeita`,
+              usuarioId: userId!,
+            },
+          });
+        }
+
+        await tx.dreCache.deleteMany({});
+      } else if (eraRecebimentoContaReceber) {
         const resultado = await this.recalculateReceivableStatus(
           tx,
           link.lancamentoFinanceiroId,
@@ -1449,6 +1532,7 @@ export class ReconciliationService {
       return {
         success: true,
         statusLancamento: valorNovo,
+        lancamentoExcluido: lancamentosExcluir.length > 0,
       };
     });
   }

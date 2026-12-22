@@ -20,7 +20,7 @@ import {
     arrowUp, arrowDown, filterOutline, receiptOutline, searchOutline,
     printOutline, downloadOutline, cloudUploadOutline, ellipsisVerticalOutline,
     settingsOutline, refreshOutline, barcodeOutline, listCircleOutline,
-    timeOutline, gitCompareOutline
+    timeOutline, gitCompareOutline, ellipsisVertical, createOutline, trashOutline
 } from 'ionicons/icons';
 import {
     format, parseISO, isSameDay, isBefore, isAfter, startOfDay,
@@ -112,7 +112,7 @@ export class StatementsPage implements OnInit {
             arrowUp, arrowDown, filterOutline, receiptOutline, searchOutline,
             printOutline, downloadOutline, cloudUploadOutline, ellipsisVerticalOutline,
             settingsOutline, refreshOutline, barcodeOutline, listCircleOutline,
-            timeOutline, gitCompareOutline
+            timeOutline, gitCompareOutline, ellipsisVertical, createOutline, trashOutline
         });
     }
 
@@ -250,7 +250,7 @@ export class StatementsPage implements OnInit {
             const query = this.searchQuery.toLowerCase();
             const matchesSearch = !this.searchQuery ||
                 t.descricao.toLowerCase().includes(query) ||
-                (t.fornecedor && t.fornecedor.toLowerCase().includes(query)) ||
+                this.getSupplierName(t).toLowerCase().includes(query) ||
                 catName.includes(query);
 
             const matchesAccount = this.selectedAccountIds.length === 0 ||
@@ -299,17 +299,31 @@ export class StatementsPage implements OnInit {
         const modal = await this.modalCtrl.create({
             component: TransactionModalComponent,
             componentProps: {
-                transaction: t,
+                // A listagem mostra despesas com sinal negativo; o formulário e a API usam valor positivo.
+                transaction: { ...t, valor: Math.abs(Number(t.valor)) },
                 type: t.tipo
             }
         });
 
         await modal.present();
-        const { role } = await modal.onWillDismiss();
-        if (role === 'save') {
-            this.loadTransactions();
-            this.showToast('Lançamento atualizado!');
+        const { data, role } = await modal.onWillDismiss();
+        if (role !== 'save' || !data) return;
+        if (Object.keys(data).length === 0) {
+            this.showToast('Nenhuma alteração para salvar.', 'medium');
+            return;
         }
+
+        this.financialService.updateTransaction(t.id!, data).subscribe({
+            next: () => {
+                this.loadTransactions();
+                this.showToast('Lançamento atualizado!');
+            },
+            error: (err) => {
+                console.error(err);
+                const message = err?.error?.message;
+                this.showToast(typeof message === 'string' ? message : 'Erro ao atualizar o lançamento.', 'danger');
+            }
+        });
     }
 
     async deleteTransaction(t: Transaction) {
@@ -539,6 +553,11 @@ export class StatementsPage implements OnInit {
             case 'CANCELADO': return 'Cancelado';
             default: return status;
         }
+    }
+
+    getSupplierName(t: Transaction): string {
+        if (typeof t.fornecedor === 'string') return t.fornecedor;
+        return t.fornecedor?.nomeFantasia || t.fornecedor?.razaoSocial || '';
     }
 
     getCategoryName(id: string): string {

@@ -37,6 +37,11 @@ export class TransactionModalComponent implements OnInit {
     mode: 'CREATE' | 'EDIT' = 'CREATE';
     valorStr: string = '';
 
+    /** Valor, tipo, data e status vêm do banco quando o lançamento está conciliado. */
+    get isConciliado(): boolean {
+        return this.transaction?.status === 'CONCILIADO';
+    }
+
     // Form Data
     formData: Partial<Transaction> = {
         descricao: '',
@@ -74,10 +79,8 @@ export class TransactionModalComponent implements OnInit {
             this.title = 'Editar Transação';
             this.formData = { ...this.transaction };
             this.valorStr = this.formatValor(this.formData.valor);
-            // Ensure date is ISO string for ionic components
-            if (this.formData.dataVencimento && !this.formData.dataVencimento.includes('T')) {
-                this.formData.dataVencimento = new Date(this.formData.dataVencimento).toISOString();
-            }
+            // <input type="date"> só aceita yyyy-MM-dd
+            this.formData.dataVencimento = this.formData.dataVencimento?.slice(0, 10);
         } else {
             this.mode = 'CREATE';
             this.title = this.type === 'RECEITA' ? 'Nova Receita' : 'Nova Despesa';
@@ -105,9 +108,38 @@ export class TransactionModalComponent implements OnInit {
             this.formData.valor &&
             this.formData.valor > 0 &&
             this.formData.dataVencimento &&
-            this.formData.categoriaId &&
-            this.formData.centroCustoId &&
-            this.formData.contaBancariaId;
+            this.isFilled('categoriaId') &&
+            this.isFilled('centroCustoId') &&
+            this.isFilled('contaBancariaId');
+    }
+
+    /**
+     * Lançamentos criados pela conciliação podem não ter conta ou centro de custo;
+     * exigir esses campos impediria corrigir só a categoria.
+     */
+    private isFilled(field: 'categoriaId' | 'centroCustoId' | 'contaBancariaId'): boolean {
+        return !!this.formData[field] || (this.mode === 'EDIT' && !this.transaction?.[field]);
+    }
+
+    /** Só os campos alterados: a API recusa os dados extras (id, categoria, cliente...) da listagem. */
+    private getChanges(): Partial<Transaction> {
+        const original = this.transaction!;
+        const form = this.formData;
+        const changes: Record<string, unknown> = {};
+
+        if (form.descricao !== original.descricao) changes['descricao'] = form.descricao;
+        if ((form.observacoes || '') !== (original.observacoes || '')) changes['observacoes'] = form.observacoes || '';
+        if ((form.obraId || null) !== (original.obraId || null)) changes['obraId'] = form.obraId || null;
+        for (const field of ['categoriaId', 'centroCustoId', 'contaBancariaId'] as const) {
+            if (form[field] && form[field] !== original[field]) changes[field] = form[field];
+        }
+        if (!this.isConciliado) {
+            if (Number(form.valor) !== Number(original.valor)) changes['valor'] = Number(form.valor);
+            if (form.tipo !== original.tipo) changes['tipo'] = form.tipo;
+            if (form.status !== original.status) changes['status'] = form.status;
+            if (form.dataVencimento !== original.dataVencimento?.slice(0, 10)) changes['dataVencimento'] = form.dataVencimento;
+        }
+        return changes as Partial<Transaction>;
     }
 
     async quickCreateCategory() {
@@ -128,7 +160,10 @@ export class TransactionModalComponent implements OnInit {
 
     save() {
         if (!this.isValid()) return;
-        this.modalCtrl.dismiss(this.formData, 'save');
+        const data = this.mode === 'EDIT'
+            ? this.getChanges()
+            : { ...this.formData, obraId: this.formData.obraId || undefined };
+        this.modalCtrl.dismiss(data, 'save');
     }
 
     cancel() {

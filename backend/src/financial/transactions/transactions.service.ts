@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  LancamentoFinanceiro,
   Prisma,
   TipoLancamento,
   StatusLancamento,
@@ -232,7 +233,7 @@ export class FinancialTransactionsService {
     this.validateBusinessRules({
       tipo: (data.tipo ?? existing?.tipoLancamento) ? 'DESPESA' : 'RECEITA', // Fallback, we'll just ignore for update
       tipoLancamento: data.tipoLancamento ?? existing?.tipoLancamento,
-      obraId: data.obraId ?? existing?.obraId,
+      obraId: data.obraId === undefined ? existing?.obraId : data.obraId,
     });
     const updateData = this.toUpdateInput(data);
     return this.prisma.$transaction(async (tx) => {
@@ -240,6 +241,7 @@ export class FinancialTransactionsService {
         where: { id },
         include: this.transactionInclude,
       });
+      if (oldTransaction) await this.syncRateios(tx, oldTransaction, data);
       const transaction = await tx.lancamentoFinanceiro.update({
         where: { id },
         data: updateData,
@@ -259,6 +261,52 @@ export class FinancialTransactionsService {
 
       return transaction;
     });
+  }
+
+  /**
+   * DRE e painéis leem o rateio quando ele existe. Com um único rateio, ele
+   * acompanha a edição do lançamento; com vários, a mudança seria ambígua.
+   */
+  private async syncRateios(
+    tx: Prisma.TransactionClient,
+    old: LancamentoFinanceiro,
+    data: UpdateTransactionDto,
+  ) {
+    const changes: Prisma.RateioLancamentoUncheckedUpdateInput = {};
+    if (data.categoriaId && data.categoriaId !== old.categoriaId) {
+      const categoria = await tx.categoriaFinanceira.findUnique({
+        where: { id: data.categoriaId },
+      });
+      changes.categoriaFinanceiraId = data.categoriaId;
+      changes.categoria = categoria?.classificacao || 'OUTROS';
+      changes.subcategoria = categoria?.nome || null;
+    }
+    if (data.centroCustoId && data.centroCustoId !== old.centroCustoId) {
+      changes.centroCustoId = data.centroCustoId;
+    }
+    if (data.obraId !== undefined && data.obraId !== old.obraId) {
+      changes.obraId = data.obraId;
+    }
+    if (data.valor !== undefined && Number(data.valor) !== Number(old.valor)) {
+      changes.valor = data.valor;
+    }
+    if (Object.keys(changes).length === 0) return;
+
+    const rateios = await tx.rateioLancamento.findMany({
+      where: { lancamentoId: old.id },
+      select: { id: true },
+    });
+    if (rateios.length > 1) {
+      throw new BadRequestException(
+        'Este lançamento está dividido em rateios. Para mudar categoria, centro de custo, obra ou valor, desconcilie e concilie de novo com a divisão correta.',
+      );
+    }
+    if (rateios.length === 1) {
+      await tx.rateioLancamento.update({
+        where: { id: rateios[0].id },
+        data: changes,
+      });
+    }
   }
 
   async remove(id: string, usuarioId: string) {
@@ -390,7 +438,11 @@ export class FinancialTransactionsService {
       fornecedor: data.fornecedorId
         ? { connect: { id: data.fornecedorId } }
         : undefined,
-      obra: data.obraId ? { connect: { id: data.obraId } } : undefined,
+      obra: data.obraId
+        ? { connect: { id: data.obraId } }
+        : data.obraId === null
+          ? { disconnect: true }
+          : undefined,
       tipoLancamento: data.tipo === 'RECEITA' ? null : data.tipoLancamento,
       tipoCusto: data.tipo === 'RECEITA' ? null : data.tipoCusto,
       categoriaCusto: data.tipo === 'RECEITA' ? null : data.categoriaCusto,

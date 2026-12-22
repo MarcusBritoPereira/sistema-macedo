@@ -1156,18 +1156,33 @@ export class ReconciliationDetailComponent
       return;
     }
 
-    const reconciliationId = this.statement.conciliacoes[0].id; // Assuming one-to-one for simplicity usually
+    const reconciliation: any = this.statement.conciliacoes[0]; // Assuming one-to-one for simplicity usually
+
+    const confirmed = await this.requestManualConfirmation(
+      'Desconciliar lançamento',
+      reconciliation.type === 'MANUAL_CREATE'
+        ? 'O lançamento criado por esta conciliação também será excluído, e o pagamento ou recebimento do banco voltará para pendente. Para trocar só a categoria, use Editar em Extrato de movimentação.'
+        : 'O pagamento ou recebimento do banco voltará para pendente. O lançamento vinculado será mantido.',
+    );
+    if (!confirmed) return;
 
     this.loadingAction = true;
-    this.reconciliationService.unlink(reconciliationId).subscribe({
-      next: () => {
+    this.reconciliationService.unlink(reconciliation.id).subscribe({
+      next: (result: any) => {
         this.loadingAction = false;
+        this.presentToast(
+          result?.lancamentoExcluido
+            ? 'Desconciliado. O lançamento criado pela conciliação foi excluído.'
+            : 'Desconciliado. O lançamento foi mantido no extrato de movimentação.',
+          result?.lancamentoExcluido ? 'success' : 'warning',
+        );
         this.clearDraft();
         this.complete.emit();
       },
       error: (err: any) => {
         console.error(err);
         this.loadingAction = false;
+        this.presentToast('Não foi possível desconciliar.', 'danger');
       },
     });
   }

@@ -198,7 +198,7 @@
                     <span class="desc-main">{{ t.descricao }}</span>
                     <div class="desc-sub-row">
                         <span class="desc-sub" *ngIf="t.categoriaId">{{ getCategoryName(t.categoriaId) }}</span>
-                        <span class="desc-sub" *ngIf="t.fornecedor">{{ t.fornecedor }}</span>
+                        <span class="desc-sub" *ngIf="getSupplierName(t) as supplier">{{ supplier }}</span>
                     </div>
                 </div>
                 <div class="col-value text-right" *ngIf="columns.value"

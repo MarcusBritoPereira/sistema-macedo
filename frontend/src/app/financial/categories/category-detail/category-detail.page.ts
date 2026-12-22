@@ -186,12 +186,34 @@ export class CategoryDetailPage implements OnInit {
     toast.present();
   }
 
-  delete() {
-    if (this.category.id) {
-      this.categoriesService.delete(this.category.id).subscribe(() => {
-        this.router.navigate(['/financial/categories']);
-      });
-    }
+  async delete() {
+    if (!this.category.id) return;
+
+    const id = this.category.id;
+    const alert = await this.alertCtrl.create({
+      header: 'Excluir Categoria',
+      message: `Deseja realmente excluir '${this.category.nome}'?`,
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        {
+          text: 'Excluir',
+          role: 'destructive',
+          handler: () => {
+            this.categoriesService.delete(id).subscribe({
+              next: () => this.router.navigate(['/financial/categories']),
+              error: (err) => {
+                console.error(err);
+                this.showToast(
+                  err?.error?.message || 'Erro ao excluir categoria',
+                  'danger',
+                );
+              },
+            });
+          },
+        },
+      ],
+    });
+    await alert.present();
   }
 
   // --- Subcategory Management ---
@@ -295,7 +317,10 @@ export class CategoryDetailPage implements OnInit {
               next: () => this.loadCategory(this.category.id!),
               error: (err) => {
                 console.error(err);
-                this.showToast('Erro ao excluir subcategoria', 'danger');
+                this.showToast(
+                  err?.error?.message || 'Erro ao excluir subcategoria',
+                  'danger',
+                );
               },
             });
           },

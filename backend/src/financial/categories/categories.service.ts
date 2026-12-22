@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
@@ -210,7 +211,50 @@ export class CategoriesService {
     return this.mapCategory(category);
   }
 
+  /** As chaves estrangeiras usam SET NULL: sem esta trava os registros ficariam sem categoria. */
+  private async ensureNotInUse(id: string) {
+    const category = await this.prisma.categoriaFinanceira.findUnique({
+      where: { id },
+      select: {
+        nome: true,
+        _count: {
+          select: {
+            lancamentos: true,
+            rateios: true,
+            children: true,
+            regras: true,
+            centrosCusto: true,
+            categoriasMaterial: true,
+            apropriacoesCustoEstoque: true,
+          },
+        },
+      },
+    });
+    if (!category) throw new NotFoundException('Categoria não encontrada.');
+
+    const count = category._count;
+    const uses = [
+      [count.lancamentos, 'lançamento(s)'],
+      [count.rateios, 'rateio(s)'],
+      [count.children, 'subcategoria(s)'],
+      [count.regras, 'regra(s) de classificação'],
+      [count.centrosCusto, 'centro(s) de custo'],
+      [count.categoriasMaterial, 'categoria(s) de material'],
+      [count.apropriacoesCustoEstoque, 'apropriação(ões) de estoque'],
+    ]
+      .filter(([total]) => Number(total) > 0)
+      .map(([total, label]) => `${total} ${label}`);
+
+    if (uses.length > 0) {
+      throw new ConflictException(
+        `A categoria "${category.nome}" não pode ser excluída porque ainda está em uso: ${uses.join(', ')}. Mude esses registros para outra categoria antes.`,
+      );
+    }
+  }
+
   async remove(id: string) {
+    await this.ensureNotInUse(id);
+
     const result = await this.prisma.categoriaFinanceira.delete({
       where: { id },
     });

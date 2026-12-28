@@ -116,6 +116,11 @@ export class ReconciliationService {
         return this.api.post('financial/reconciliation/create-and-link', { statementId, confirmacaoManual, ...data });
     }
 
+    /** Alocação na DRE sugerida por categoria (id da categoria -> linha). */
+    getAlocacoesDre(): Observable<Record<string, string>> {
+        return this.api.get<Record<string, string>>('financial/reconciliation/alocacoes-dre');
+    }
+
     unlink(conciliacaoId: string): Observable<any> {
         return this.api.delete(`financial/reconciliation/unlink/${conciliacaoId}`);
     }

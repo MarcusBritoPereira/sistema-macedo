@@ -13,6 +13,7 @@ import {
   TipoClassificacaoLancamento,
   TipoCustoLancamento,
   TipoLancamento,
+  AlocacaoDRE,
 } from '@prisma/client';
 
 export class CreateTransactionDto {
@@ -85,4 +86,8 @@ export class CreateTransactionDto {
   @IsUUID()
   @IsOptional()
   obraId?: string;
+
+  @IsEnum(AlocacaoDRE)
+  @IsOptional()
+  alocacaoDre?: AlocacaoDRE | null;
 }

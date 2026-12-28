@@ -1,6 +1,6 @@
 <ion-header>
   <ion-toolbar>
-    <ion-title>Detalhes: {{ subcategoria || categoria }}</ion-title>
+    <ion-title>Detalhes: {{ subcategoria || rotulo(categoria) }}</ion-title>
     <ion-buttons slot="end">
       <ion-button (click)="fechar()">Fechar</ion-button>
     </ion-buttons>

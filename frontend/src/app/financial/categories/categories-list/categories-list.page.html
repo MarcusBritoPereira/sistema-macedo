@@ -8,7 +8,7 @@
         </ion-buttons>
         <div style="display: inline-block; vertical-align: middle; margin-left: 8px;">
           <h1 style="margin: 0; font-size: 1.1rem; font-weight: 600;">Categorias</h1>
-          <p style="margin: 0; font-size: 0.8rem; color: #666;">Gestão de Categorias e Classificação DRE</p>
+          <p style="margin: 0; font-size: 0.8rem; color: #666;">Gestão de Categorias e Alocação DRE</p>
         </div>
       </div>
 
@@ -69,7 +69,7 @@
     <div class="table-header">
       <div class="col-nome">Nome da Categoria</div>
       <div class="col-tipo">Tipo</div>
-      <div class="col-classificacao">Classificação DRE</div>
+      <div class="col-classificacao">Alocação DRE</div>
       <div class="col-subcategorias">Subcategorias</div>
       <div class="col-actions"></div>
     </div>
@@ -92,10 +92,10 @@
         </div>
 
         <div class="col-classificacao">
-          <span class="tag-badge dre-badge" *ngIf="category.classificacao">
-            {{ getDRELabel(category.classificacao) }}
+          <span class="tag-badge dre-badge" *ngIf="category.alocacaoDre">
+            {{ getDRELabel(category.alocacaoDre) }}
           </span>
-          <span class="budget-empty" *ngIf="!category.classificacao" style="color: #94a3b8;">-</span>
+          <span class="budget-empty" *ngIf="!category.alocacaoDre" style="color: #94a3b8;">-</span>
         </div>
 
         <div class="col-subcategorias desc-main" style="color: #475569; font-weight: 500;">
@@ -145,8 +145,8 @@
           <span class="tag-badge category-badge" [class.receita]="category.tipo === 'RECEITA'" [class.despesa]="category.tipo === 'DESPESA'">
             {{ category.tipo === 'RECEITA' ? 'Receita' : 'Despesa' }}
           </span>
-          <span class="tag-badge dre-badge" *ngIf="category.classificacao" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1;">
-            {{ getDRELabel(category.classificacao) }}
+          <span class="tag-badge dre-badge" *ngIf="category.alocacaoDre" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1;">
+            {{ getDRELabel(category.alocacaoDre) }}
           </span>
         </div>
       </ion-card-content>

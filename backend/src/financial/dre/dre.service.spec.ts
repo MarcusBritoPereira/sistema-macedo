@@ -19,7 +19,7 @@ describe('DreService', () => {
   const receita = (over: object = {}) =>
     lancamento({
       tipo: 'RECEITA',
-      categoria: { nome: 'Obra', classificacao: 'RECEITA_RECORRENTE' },
+      categoria: { nome: 'Obra', alocacaoDre: 'RECEITA_BRUTA_OBRAS' },
       ...over,
     });
   const montar = (lancamentos: any[]) => {
@@ -41,7 +41,7 @@ describe('DreService', () => {
   it('includes reconciled entries in the cash basis', async () => {
     const { service, findMany } = montar([lancamento()]);
     const dre = await service.gerar(dto);
-    expect(dre.totais.custoServicos.total).toBe(100);
+    expect(dre.totais.custosDiretos.total).toBe(100);
     expect(findMany.mock.calls[0][0].where.AND.OR[0].status).toEqual({
       in: ['REALIZADO', 'CONCILIADO'],
     });
@@ -81,11 +81,11 @@ describe('DreService', () => {
       }),
     ]);
     const dre = await service.gerar(dto);
-    expect(dre.totais.custoServicos.total).toBe(60);
+    expect(dre.totais.custosDiretos.total).toBe(60);
     expect(dre.naoClassificado).toEqual({ receitas: 0, despesas: 40 });
 
     const filtrado = await service.gerar({ ...dto, centroCustoId: 'cc2' });
-    expect(filtrado.totais.custoServicos.total).toBe(0);
+    expect(filtrado.totais.custosDiretos.total).toBe(0);
     expect(filtrado.naoClassificado.despesas).toBe(40);
   });
 
@@ -97,7 +97,7 @@ describe('DreService', () => {
       receita({ valor: 100, dataPagamento: maio }),
     ]);
     const dre = await service.gerar(dto);
-    expect(dre.margens.bruta.total).toBeCloseTo((600 / 1100) * 100);
+    expect(dre.margens.lucroBruto.total).toBeCloseTo((600 / 1100) * 100);
   });
 
   it.each([
@@ -129,8 +129,44 @@ describe('DreService', () => {
     ]);
     const detalhes = await service.obterDetalhesDRE({
       ...dto,
-      categoria: 'CUSTO_SERVICOS_PRESTADOS',
+      categoria: 'CUSTOS_A_DETALHAR',
     });
     expect(detalhes.map((d: any) => d.id)).toEqual(['l1', 'l2']);
+  });
+
+  it('prefers the allocation of the entry over the category default', async () => {
+    const categoria = { nome: 'Frete', alocacaoDre: 'CUSTO_DIRETO_MATERIAIS' };
+    const { service } = montar([
+      lancamento({ categoria }),
+      lancamento({ categoria, alocacaoDre: 'DESPESAS_ADMINISTRATIVAS' }),
+      lancamento({
+        categoria,
+        rateios: [
+          { valor: 70, alocacaoDre: 'CUSTO_INDIRETO_OBRA' },
+          { valor: 30, categoriaFinanceira: categoria },
+        ],
+      }),
+    ]);
+    const { data, totais } = await service.gerar(dto);
+    expect(data.CUSTO_DIRETO_MATERIAIS.total).toBe(130);
+    expect(data.DESPESAS_ADMINISTRATIVAS.total).toBe(100);
+    expect(data.CUSTO_INDIRETO_OBRA.total).toBe(70);
+    expect(totais.resultadoLiquido.total).toBe(-300);
+  });
+
+  it('subtracts refunds and keeps off-report movements out of the result', async () => {
+    const { service } = montar([
+      receita({ valor: 1000 }),
+      lancamento({ alocacaoDre: 'CUSTO_DIRETO_MATERIAIS', valor: 300 }),
+      receita({ alocacaoDre: 'CUSTO_DIRETO_MATERIAIS', valor: 50 }),
+      lancamento({ alocacaoDre: 'FORA_DRE', valor: 400 }),
+      lancamento({ alocacaoDre: 'IRPJ_CSLL', valor: 20 }),
+      receita({ alocacaoDre: 'RECEITAS_FINANCEIRAS', valor: 5 }),
+    ]);
+    const { data, totais } = await service.gerar(dto);
+    expect(totais.custosDiretos.total).toBe(250);
+    expect(data.FORA_DRE.total).toBe(-400);
+    expect(totais.resultadoAntesImpostos.total).toBe(755);
+    expect(totais.resultadoLiquido.total).toBe(735);
   });
 });

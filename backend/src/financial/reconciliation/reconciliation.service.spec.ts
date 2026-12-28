@@ -299,6 +299,10 @@ describe('ReconciliationService - Business Logic', () => {
   });
 
   describe('createAndLink with destination allocations', () => {
+    beforeEach(() => {
+      jest.spyOn(service, 'sugerirAlocacoesDre').mockResolvedValue({});
+    });
+
     const baseData = {
       descricao: 'Compra rateada',
       clienteId: 'cliente-01',

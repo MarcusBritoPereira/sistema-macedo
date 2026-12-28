@@ -47,8 +47,8 @@
                             <ion-col size="12">
                                 <div class="input-group">
                                     <ion-label position="stacked">Alocação DRE</ion-label>
-                                    <ion-select [(ngModel)]="category.classificacao" name="classificacao"
-                                        interface="popover" placeholder="Selecione a classificação">
+                                    <ion-select [(ngModel)]="category.alocacaoDre" name="alocacaoDre"
+                                        interface="popover" placeholder="Selecione a alocação">
                                         <ion-select-option *ngFor="let opt of dreOptions" [value]="opt.value">{{
                                             opt.label }}</ion-select-option>
                                     </ion-select>

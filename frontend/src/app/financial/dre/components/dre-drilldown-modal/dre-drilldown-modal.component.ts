@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { IonicModule, ModalController } from '@ionic/angular';
 import { DreService } from '../../../../services/financial/dre.service';
 import { Router } from '@angular/router';
+import { rotuloAlocacaoDre } from '../../../../services/financial/alocacao-dre';
 
 @Component({
   selector: 'app-dre-drilldown-modal',
@@ -20,6 +21,7 @@ export class DreDrilldownModalComponent implements OnInit {
   @Input() centroCustoId?: string;
   @Input() contaBancariaId?: string;
 
+  readonly rotulo = rotuloAlocacaoDre;
   lancamentos: any[] = [];
   loading = true;
 

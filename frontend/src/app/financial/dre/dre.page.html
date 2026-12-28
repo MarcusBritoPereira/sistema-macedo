@@ -91,11 +91,11 @@
                 <div *ngIf="fora.receitas > 0 || fora.despesas > 0" role="alert" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 12px 16px; background: #fffbeb; border: 1px solid #f59e0b; border-radius: 8px; color: #78350f; font-size: 14px;">
                     <span>
                         <strong>Este resultado está incompleto.</strong>
-                        Ficaram de fora {{ fora.despesas | currency:'BRL' }} em despesas e {{ fora.receitas | currency:'BRL' }} em receitas, porque as categorias ainda não têm classificação no DRE.
+                        Ficaram de fora {{ fora.despesas | currency:'BRL' }} em despesas e {{ fora.receitas | currency:'BRL' }} em receitas, porque ainda não têm alocação na DRE.
                     </span>
                     <span style="display: flex; gap: 8px;">
-                        <ion-button size="small" fill="outline" color="dark" (click)="abrirDetalhes('OUTROS')">Ver lançamentos</ion-button>
-                        <ion-button size="small" color="dark" (click)="activeTab = 'config'">Classificar</ion-button>
+                        <ion-button size="small" fill="outline" color="dark" (click)="abrirDetalhes('NAO_ALOCADO')">Ver lançamentos</ion-button>
+                        <ion-button size="small" color="dark" (click)="activeTab = 'config'">Definir alocações</ion-button>
                     </span>
                 </div>
             </div>
@@ -104,25 +104,25 @@
             <div class="kpi-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 24px;">
                 <ion-card class="kpi-card bg-neutral" style="margin: 0; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); background: white;">
                     <ion-card-content>
-                        <div class="kpi-label" style="font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 8px; text-transform: uppercase;">Resultado Final</div>
-                        <div class="kpi-value" [class.text-red]="isNegative(dreResult.totais['resultadoFinal']?.total || 0)" [class.text-green]="!isNegative(dreResult.totais['resultadoFinal']?.total || 0)" style="font-size: 24px; font-weight: 700; color: #1e293b;">
-                            {{ (dreResult.totais['resultadoFinal']?.total || 0) | currency:'BRL' }}
+                        <div class="kpi-label" style="font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 8px; text-transform: uppercase;">Resultado Líquido</div>
+                        <div class="kpi-value" [class.text-red]="isNegative(dreResult.totais['resultadoLiquido']?.total || 0)" [class.text-green]="!isNegative(dreResult.totais['resultadoLiquido']?.total || 0)" style="font-size: 24px; font-weight: 700; color: #1e293b;">
+                            {{ (dreResult.totais['resultadoLiquido']?.total || 0) | currency:'BRL' }}
                         </div>
                     </ion-card-content>
                 </ion-card>
 
                 <ion-card class="kpi-card bg-blue-light" style="margin: 0; border-radius: 12px; background: #eff6ff;">
                     <ion-card-content>
-                        <div class="kpi-label" style="font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 8px; text-transform: uppercase;">Margem Final</div>
+                        <div class="kpi-label" style="font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 8px; text-transform: uppercase;">Margem Líquida</div>
                         <div class="kpi-value" style="font-size: 24px; font-weight: 700; color: #1e40af;">
-                            {{ (dreResult.margens['resultadoFinal']?.total || 0) | number:'1.1-1' }}%
+                            {{ (dreResult.margens['resultadoLiquido']?.total || 0) | number:'1.1-1' }}%
                         </div>
                     </ion-card-content>
                 </ion-card>
 
                 <ion-card class="kpi-card bg-green-light" style="margin: 0; border-radius: 12px; background: #f0fdf4;">
                     <ion-card-content>
-                        <div class="kpi-label" style="font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 8px; text-transform: uppercase;">Receita Operacional Líquida</div>
+                        <div class="kpi-label" style="font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 8px; text-transform: uppercase;">Receita Líquida</div>
                         <div class="kpi-value" style="font-size: 24px; font-weight: 700; color: #16a34a;">
                             {{ (dreResult.totais['receitaLiquida']?.total || 0) | currency:'BRL' }}
                         </div>
@@ -143,8 +143,8 @@
             <!-- BLOCK 2: DRE TABLE -->
             <div class="section-block" style="background: white; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); padding: 24px;">
                 <div class="section-header" style="margin-bottom: 24px;">
-                    <h2 style="font-size: 18px; font-weight: 700; color: #0f172a; margin: 0;">📊 Demonstrativo Detalhado (DRE Caixa)</h2>
-                    <p style="font-size: 14px; color: #64748b; margin: 4px 0 0 0;">Relatório estruturado de desempenho por regime de caixa</p>
+                    <h2 style="font-size: 18px; font-weight: 700; color: #0f172a; margin: 0;">📊 Demonstrativo Detalhado ({{ filters.regime === 'caixa' ? 'regime de caixa' : 'regime de competência' }})</h2>
+                    <p style="font-size: 14px; color: #64748b; margin: 4px 0 0 0;">Clique numa linha para ver os lançamentos</p>
                 </div>
 
                 <div class="table-container" style="width: 100%; overflow-x: auto;">
@@ -157,177 +157,43 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <!-- 1. RECEITA BRUTA -->
-                            <tr class="group-row" style="background: #f8fafc; cursor: pointer;" (click)="toggleBlock('RECEITAS')">
-                                <td class="sticky-cell" style="padding: 14px 12px; font-weight: 700; color: #0f172a; position: sticky; left: 0; background: #f8fafc; z-index: 1;">
-                                    <ion-icon [name]="expandedBlocks['RECEITAS'] ? 'chevron-down-outline' : 'chevron-forward-outline'" style="font-size: 16px; margin-right: 8px; vertical-align: middle;"></ion-icon>
-                                    1. RECEITA BRUTA
-                                </td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 14px 12px; font-weight: 700;">{{ (dreResult.totais['receitaBruta']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                <td style="text-align: right; padding: 14px 12px; font-weight: 700; background: #f1f5f9;">{{ (dreResult.totais['receitaBruta']?.total || 0) | number:'1.2-2' }}</td>
-                            </tr>
-                            <ng-container *ngIf="expandedBlocks['RECEITAS']">
-                                 <!-- Recorrentes -->
-                                <tr class="sub-group-row clickable" style="background: #fafafa; cursor: pointer;" (click)="abrirDetalhes('RECEITA_RECORRENTE')">
-                                    <td class="indent-1" style="padding: 10px 12px 10px 32px; font-weight: 600; color: #334155; position: sticky; left: 0; background: #fafafa;">Receitas Recorrentes <ion-icon name="open-outline" style="font-size: 14px; margin-left: 4px; color: var(--ion-color-primary)"></ion-icon></td>
-                                    <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 10px 12px;">{{ (dreResult.data['RECEITA_RECORRENTE']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                    <td style="text-align: right; padding: 10px 12px; font-weight: 600;">{{ (dreResult.data['RECEITA_RECORRENTE']?.total || 0) | number:'1.2-2' }}</td>
-                                </tr>
-                                <tr *ngFor="let sub of getSubcategorias('RECEITA_RECORRENTE')" class="leaf-row clickable" style="cursor: pointer;" (click)="abrirDetalhes('RECEITA_RECORRENTE', sub[0])">
-                                    <td class="indent-2" style="padding: 8px 12px 8px 52px; font-size: 13px; color: #64748b; position: sticky; left: 0; background: white;">{{ sub[0] }} <ion-icon name="open-outline" style="font-size: 12px; margin-left: 4px; color: var(--ion-color-primary)"></ion-icon></td>
-                                    <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 8px 12px; font-size: 13px;">{{ (sub[1]?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                    <td style="text-align: right; padding: 8px 12px; font-size: 13px; background: #f8fafc;">{{ (sub[1]?.total || 0) | number:'1.2-2' }}</td>
-                                </tr>
-                                <!-- Não Recorrentes -->
-                                <tr class="sub-group-row clickable" style="background: #fafafa; cursor: pointer;" (click)="abrirDetalhes('RECEITA_NAO_RECORRENTE')">
-                                    <td class="indent-1" style="padding: 10px 12px 10px 32px; font-weight: 600; color: #334155; position: sticky; left: 0; background: #fafafa;">Receitas Não Recorrentes <ion-icon name="open-outline" style="font-size: 14px; margin-left: 4px; color: var(--ion-color-primary)"></ion-icon></td>
-                                    <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 10px 12px;">{{ (dreResult.data['RECEITA_NAO_RECORRENTE']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                    <td style="text-align: right; padding: 10px 12px; font-weight: 600;">{{ (dreResult.data['RECEITA_NAO_RECORRENTE']?.total || 0) | number:'1.2-2' }}</td>
-                                </tr>
+                            <ng-container *ngFor="let linha of linhas">
+                                <ng-container *ngIf="linha.tipo === 'grupo'">
+                                    <tr class="dre-grupo" (click)="toggleBlock(linha.total)">
+                                        <th scope="row">
+                                            <button type="button" [attr.aria-expanded]="!!expandedBlocks[linha.total]">
+                                                <ion-icon [name]="expandedBlocks[linha.total] ? 'chevron-down-outline' : 'chevron-forward-outline'"></ion-icon>
+                                                {{ linha.titulo }}
+                                            </button>
+                                        </th>
+                                        <td *ngFor="let p of dreResult.periodos">{{ (dreResult.totais[linha.total].periodos[p] || 0) | number:'1.2-2' }}</td>
+                                        <td>{{ dreResult.totais[linha.total].total | number:'1.2-2' }}</td>
+                                    </tr>
+                                    <ng-container *ngIf="expandedBlocks[linha.total]">
+                                        <tr *ngFor="let item of itensVisiveis(linha.itens)" class="dre-item" (click)="abrirDetalhes(item)">
+                                            <th scope="row"><button type="button">{{ rotulo(item) }}</button></th>
+                                            <td *ngFor="let p of dreResult.periodos">{{ (dreResult.data[item].periodos[p] || 0) | number:'1.2-2' }}</td>
+                                            <td>{{ dreResult.data[item].total | number:'1.2-2' }}</td>
+                                        </tr>
+                                    </ng-container>
+                                </ng-container>
+                                <ng-container *ngIf="linha.tipo === 'total'">
+                                    <tr class="dre-total" [class.final]="linha.total === 'resultadoLiquido'">
+                                        <th scope="row">{{ linha.titulo }}</th>
+                                        <td *ngFor="let p of dreResult.periodos">{{ (dreResult.totais[linha.total].periodos[p] || 0) | number:'1.2-2' }}</td>
+                                        <td>{{ dreResult.totais[linha.total].total | number:'1.2-2' }}</td>
+                                    </tr>
+                                    <tr class="dre-margem" *ngIf="linha.margem">
+                                        <th scope="row">{{ linha.margem }}</th>
+                                        <td *ngFor="let p of dreResult.periodos">{{ (dreResult.margens[linha.total].periodos[p] || 0) | number:'1.1-1' }}%</td>
+                                        <td>{{ dreResult.margens[linha.total].total | number:'1.1-1' }}%</td>
+                                    </tr>
+                                </ng-container>
                             </ng-container>
-
-                            <!-- 2. IMPOSTOS E DEDUÇÕES -->
-                            <tr class="group-row" style="background: #f8fafc; cursor: pointer;" (click)="toggleBlock('DEDUCOES')">
-                                <td class="sticky-cell" style="padding: 14px 12px; font-weight: 700; color: #ef4444; position: sticky; left: 0; background: #f8fafc; z-index: 1;">
-                                    <ion-icon [name]="expandedBlocks['DEDUCOES'] ? 'chevron-down-outline' : 'chevron-forward-outline'" style="font-size: 16px; margin-right: 8px; vertical-align: middle;"></ion-icon>
-                                    2. IMPOSTOS E DEDUÇÕES
-                                </td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 14px 12px; color: #ef4444;">{{ (dreResult.totais['impostosDeducoes']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                <td style="text-align: right; padding: 14px 12px; font-weight: 700; background: #f1f5f9; color: #ef4444;">{{ (dreResult.totais['impostosDeducoes']?.total || 0) | number:'1.2-2' }}</td>
-                            </tr>
-                            <ng-container *ngIf="expandedBlocks['DEDUCOES']">
-                                <tr class="sub-group-row clickable" style="background: #fafafa; cursor: pointer;" (click)="abrirDetalhes('DEDUCOES_RECEITA')">
-                                    <td class="indent-1" style="padding: 10px 12px 10px 32px; color: #ef4444; position: sticky; left: 0; background: #fafafa;">Deduções de Receita <ion-icon name="open-outline" style="font-size: 14px; margin-left: 4px;"></ion-icon></td>
-                                    <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 10px 12px; color: #ef4444;">{{ (dreResult.data['DEDUCOES_RECEITA']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                    <td style="text-align: right; padding: 10px 12px; font-weight: 600; color: #ef4444;">{{ (dreResult.data['DEDUCOES_RECEITA']?.total || 0) | number:'1.2-2' }}</td>
-                                </tr>
-                                <tr class="sub-group-row clickable" style="background: #fafafa; cursor: pointer;" (click)="abrirDetalhes('IMPOSTOS_LUCRO')">
-                                    <td class="indent-1" style="padding: 10px 12px 10px 32px; color: #ef4444; position: sticky; left: 0; background: #fafafa;">Impostos sobre Lucro <ion-icon name="open-outline" style="font-size: 14px; margin-left: 4px;"></ion-icon></td>
-                                    <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 10px 12px; color: #ef4444;">{{ (dreResult.data['IMPOSTOS_LUCRO']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                    <td style="text-align: right; padding: 10px 12px; font-weight: 600; color: #ef4444;">{{ (dreResult.data['IMPOSTOS_LUCRO']?.total || 0) | number:'1.2-2' }}</td>
-                                </tr>
-                            </ng-container>
-
-                            <!-- 3. RECEITA LÍQUIDA -->
-                            <tr class="summary-row" style="background: #f1f5f9; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1;">
-                                <td class="sticky-cell" style="padding: 12px; font-weight: 700; color: #1e293b; position: sticky; left: 0; background: #f1f5f9;">3. (=) RECEITA LÍQUIDA</td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 12px; font-weight: 700;">{{ (dreResult.totais['receitaLiquida']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                <td style="text-align: right; padding: 12px; font-weight: 800; color: #0f172a;">{{ (dreResult.totais['receitaLiquida']?.total || 0) | number:'1.2-2' }}</td>
-                            </tr>
-                            <tr class="margin-row" style="background: #eff6ff; font-style: italic;">
-                                <td class="indent-1" style="padding: 8px 12px 8px 32px; font-size: 12px; font-weight: 600; color: #1e40af; position: sticky; left: 0; background: #eff6ff;">Margem da Receita Líquida (2/1)</td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 8px 12px; font-size: 12px; font-weight: 600; color: #1e40af;">{{ (dreResult.margens['receitaLiquida']?.periodos?.[p] || 0) | number:'1.1-1' }}%</td>
-                                <td style="text-align: right; padding: 8px 12px; font-size: 12px; font-weight: 700; color: #1e40af; background: #dbeafe;">{{ (dreResult.margens['receitaLiquida']?.total || 0) | number:'1.1-1' }}%</td>
-                            </tr>
-
-                            <!-- 4. CUSTO DOS SERVIÇOS PRESTADOS -->
-                            <tr class="group-row clickable" style="background: #f8fafc; cursor: pointer;" (click)="abrirDetalhes('CUSTO_SERVICOS_PRESTADOS')">
-                                <td class="sticky-cell" style="padding: 14px 12px; color: #c5221f; font-weight: 700; position: sticky; left: 0; background: #f8fafc;">
-                                    (-) 4. CUSTOS (CPV/CSP) <ion-icon name="open-outline" style="font-size: 14px; margin-left: 4px;"></ion-icon>
-                                </td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 14px 12px; color: #c5221f;">{{ (dreResult.totais['custoServicos']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                <td style="text-align: right; padding: 14px 12px; font-weight: 700; background: #f1f5f9; color: #c5221f;">{{ (dreResult.totais['custoServicos']?.total || 0) | number:'1.2-2' }}</td>
-                            </tr>
-
-                            <!-- 5. LUCRO BRUTO -->
-                            <tr class="summary-row" style="background: #f1f5f9; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1;">
-                                <td class="sticky-cell" style="padding: 12px; font-weight: 700; color: #1e293b; position: sticky; left: 0; background: #f1f5f9;">5. (=) LUCRO BRUTO</td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 12px; font-weight: 700;">{{ (dreResult.totais['lucroBruto']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                <td style="text-align: right; padding: 12px; font-weight: 800; color: #0f172a;">{{ (dreResult.totais['lucroBruto']?.total || 0) | number:'1.2-2' }}</td>
-                            </tr>
-                            <tr class="margin-row" style="background: #eff6ff; font-style: italic;">
-                                <td class="indent-1" style="padding: 8px 12px 8px 32px; font-size: 12px; font-weight: 600; color: #1e40af; position: sticky; left: 0; background: #eff6ff;">Margem Bruta (3/2)</td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 8px 12px; font-size: 12px; font-weight: 600; color: #1e40af;">{{ (dreResult.margens['bruta']?.periodos?.[p] || 0) | number:'1.1-1' }}%</td>
-                                <td style="text-align: right; padding: 8px 12px; font-size: 12px; font-weight: 700; color: #1e40af; background: #dbeafe;">{{ (dreResult.margens['bruta']?.total || 0) | number:'1.1-1' }}%</td>
-                            </tr>
-
-                            <!-- 6. DESPESAS OPERACIONAIS -->
-                            <tr class="group-row" style="background: #f8fafc; cursor: pointer;" (click)="toggleBlock('DESPESAS')">
-                                <td class="sticky-cell" style="padding: 14px 12px; font-weight: 700; color: #0f172a; position: sticky; left: 0; background: #f8fafc;">
-                                    <ion-icon [name]="expandedBlocks['DESPESAS'] ? 'chevron-down-outline' : 'chevron-forward-outline'" style="font-size: 16px; margin-right: 8px; vertical-align: middle;"></ion-icon>
-                                    (-) 6. DESPESAS OPERACIONAIS
-                                </td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 14px 12px; font-weight: 700;">{{ (dreResult.totais['despesasOperacionais']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                <td style="text-align: right; padding: 14px 12px; font-weight: 700; background: #f1f5f9;">{{ (dreResult.totais['despesasOperacionais']?.total || 0) | number:'1.2-2' }}</td>
-                            </tr>
-                            <ng-container *ngIf="expandedBlocks['DESPESAS']">
-                                <tr *ngFor="let cat of ['DESPESA_ADMINISTRATIVA', 'DESPESA_COMERCIAL', 'DESPESA_ESTRUTURAL', 'DESPESA_SOCIOS']" 
-                                    class="sub-group-row clickable" style="background: #fafafa; cursor: pointer;" (click)="abrirDetalhes(cat)">
-                                    <td class="indent-1" style="padding: 10px 12px 10px 32px; font-weight: 600; color: #334155; position: sticky; left: 0; background: #fafafa;">{{ cat.replace('DESPESA_', '') }} <ion-icon name="open-outline" style="font-size: 14px; margin-left: 4px;"></ion-icon></td>
-                                    <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 10px 12px;">{{ (dreResult.data[cat]?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                    <td style="text-align: right; padding: 10px 12px; font-weight: 600;">{{ (dreResult.data[cat]?.total || 0) | number:'1.2-2' }}</td>
-                                </tr>
-                            </ng-container>
-
-                            <!-- 7. RESULTADO OPERACIONAL -->
-                            <tr class="summary-row" style="background: #f1f5f9; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1;">
-                                <td class="sticky-cell" style="padding: 12px; font-weight: 700; color: #1e293b; position: sticky; left: 0; background: #f1f5f9;">7. (=) RESULTADO OPERACIONAL</td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 12px; font-weight: 700;">{{ (dreResult.totais['resultadoOperacional']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                <td style="text-align: right; padding: 12px; font-weight: 800; color: #0f172a;">{{ (dreResult.totais['resultadoOperacional']?.total || 0) | number:'1.2-2' }}</td>
-                            </tr>
-                            <tr class="margin-row" style="background: #eff6ff; font-style: italic;">
-                                <td class="indent-1" style="padding: 8px 12px 8px 32px; font-size: 12px; font-weight: 600; color: #1e40af; position: sticky; left: 0; background: #eff6ff;">Margem Operacional (4/2)</td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 8px 12px; font-size: 12px; font-weight: 600; color: #1e40af;">{{ (dreResult.margens['resultadoOperacional']?.periodos?.[p] || 0) | number:'1.1-1' }}%</td>
-                                <td style="text-align: right; padding: 8px 12px; font-size: 12px; font-weight: 700; color: #1e40af; background: #dbeafe;">{{ (dreResult.margens['resultadoOperacional']?.total || 0) | number:'1.1-1' }}%</td>
-                            </tr>
-
-                            <!-- 8. RESULTADO FINANCEIRO LÍQUIDO -->
-                            <tr class="group-row" style="background: #f8fafc; cursor: pointer;" (click)="toggleBlock('FINANCEIRO')">
-                                <td class="sticky-cell" style="padding: 14px 12px; font-weight: 700; color: #0f172a; position: sticky; left: 0; background: #f8fafc;">
-                                    <ion-icon [name]="expandedBlocks['FINANCEIRO'] ? 'chevron-down-outline' : 'chevron-forward-outline'" style="font-size: 16px; margin-right: 8px; vertical-align: middle;"></ion-icon>
-                                    8. RESULTADOS FINANCEIROS
-                                </td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 14px 12px; font-weight: 700;">{{ (dreResult.totais['despesasFinanceirasLiquidas']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                <td style="text-align: right; padding: 14px 12px; font-weight: 700; background: #f1f5f9;">{{ (dreResult.totais['despesasFinanceirasLiquidas']?.total || 0) | number:'1.2-2' }}</td>
-                            </tr>
-                            <ng-container *ngIf="expandedBlocks['FINANCEIRO']">
-                                <tr class="sub-group-row clickable" style="background: #fafafa; cursor: pointer;" (click)="abrirDetalhes('RECEITA_FINANCEIRA')">
-                                    <td class="indent-1" style="padding: 10px 12px 10px 32px; color: #16a34a; position: sticky; left: 0; background: #fafafa;">(+) Receitas Financeiras <ion-icon name="open-outline" style="font-size: 14px; margin-left: 4px;"></ion-icon></td>
-                                    <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 10px 12px; color: #16a34a;">{{ (dreResult.data['RECEITA_FINANCEIRA']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                    <td style="text-align: right; padding: 10px 12px; font-weight: 600; color: #16a34a;">{{ (dreResult.data['RECEITA_FINANCEIRA']?.total || 0) | number:'1.2-2' }}</td>
-                                </tr>
-                                <tr class="sub-group-row clickable" style="background: #fafafa; cursor: pointer;" (click)="abrirDetalhes('DESPESA_FINANCEIRA')">
-                                    <td class="indent-1" style="padding: 10px 12px 10px 32px; color: #ef4444; position: sticky; left: 0; background: #fafafa;">(-) Despesas Financeiras <ion-icon name="open-outline" style="font-size: 14px; margin-left: 4px;"></ion-icon></td>
-                                    <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 10px 12px; color: #ef4444;">{{ (dreResult.data['DESPESA_FINANCEIRA']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                    <td style="text-align: right; padding: 10px 12px; font-weight: 600; color: #ef4444;">{{ (dreResult.data['DESPESA_FINANCEIRA']?.total || 0) | number:'1.2-2' }}</td>
-                                </tr>
-                            </ng-container>
-
-                            <!-- 9. RESULTADO LÍQUIDO -->
-                            <tr class="summary-row" style="background: #f1f5f9; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1;">
-                                <td class="sticky-cell" style="padding: 12px; font-weight: 700; color: #1e293b; position: sticky; left: 0; background: #f1f5f9;">9. (=) RESULTADO LÍQUIDO</td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 12px; font-weight: 700;">{{ (dreResult.totais['resultadoLiquido']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                <td style="text-align: right; padding: 12px; font-weight: 800; color: #0f172a;">{{ (dreResult.totais['resultadoLiquido']?.total || 0) | number:'1.2-2' }}</td>
-                            </tr>
-                            <tr class="margin-row" style="background: #eff6ff; font-style: italic;">
-                                <td class="indent-1" style="padding: 8px 12px 8px 32px; font-size: 12px; font-weight: 600; color: #1e40af; position: sticky; left: 0; background: #eff6ff;">Margem Líquida (5/2)</td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 8px 12px; font-size: 12px; font-weight: 600; color: #1e40af;">{{ (dreResult.margens['liquida']?.periodos?.[p] || 0) | number:'1.1-1' }}%</td>
-                                <td style="text-align: right; padding: 8px 12px; font-size: 12px; font-weight: 700; color: #1e40af; background: #dbeafe;">{{ (dreResult.margens['liquida']?.total || 0) | number:'1.1-1' }}%</td>
-                            </tr>
-
-                            <!-- 10. INVESTIMENTOS -->
-                            <tr class="group-row clickable" style="background: #f8fafc; cursor: pointer;" (click)="abrirDetalhes('INVESTIMENTOS')">
-                                <td class="sticky-cell" style="padding: 14px 12px; color: #c5221f; font-weight: 700; position: sticky; left: 0; background: #f8fafc;">
-                                    (-) 10. INVESTIMENTOS <ion-icon name="open-outline" style="font-size: 14px; margin-left: 4px;"></ion-icon>
-                                </td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 14px 12px; color: #c5221f;">{{ (dreResult.totais['investimentos']?.periodos?.[p] || 0) | number:'1.2-2' }}</td>
-                                <td style="text-align: right; padding: 14px 12px; font-weight: 700; background: #f1f5f9; color: #c5221f;">{{ (dreResult.totais['investimentos']?.total || 0) | number:'1.2-2' }}</td>
-                            </tr>
-
-                            <!-- 11. RESULTADO FINAL -->
-                            <tr class="total-row" style="background: #0f172a; color: white;">
-                                <td class="sticky-cell" style="padding: 16px 12px; font-weight: 700; font-size: 15px; position: sticky; left: 0; background: #0f172a;">11. (=) RESULTADO FINAL</td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 16px 12px; font-weight: 700;" [class.text-red-light]="isNegative(dreResult.totais['resultadoFinal']?.periodos?.[p] || 0)">
-                                    {{ (dreResult.totais['resultadoFinal']?.periodos?.[p] || 0) | number:'1.2-2' }}
-                                </td>
-                                <td style="text-align: right; padding: 16px 12px; font-weight: 800; font-size: 16px;" [class.text-red-light]="isNegative(dreResult.totais['resultadoFinal']?.total || 0)">
-                                    {{ (dreResult.totais['resultadoFinal']?.total || 0) | number:'1.2-2' }}
-                                </td>
-                            </tr>
-                            <tr class="margin-row" style="background: #1e293b; font-style: italic;">
-                                <td class="indent-1" style="padding: 8px 12px 8px 32px; font-size: 12px; font-weight: 600; color: #cbd5e1; position: sticky; left: 0; background: #1e293b;">Margem Final</td>
-                                <td *ngFor="let p of dreResult.periodos" style="text-align: right; padding: 8px 12px; font-size: 12px; font-weight: 600; color: #cbd5e1;">{{ (dreResult.margens['resultadoFinal']?.periodos?.[p] || 0) | number:'1.1-1' }}%</td>
-                                <td style="text-align: right; padding: 8px 12px; font-size: 12px; font-weight: 700; color: #cbd5e1; background: #334155;">{{ (dreResult.margens['resultadoFinal']?.total || 0) | number:'1.1-1' }}%</td>
+                            <tr class="dre-item dre-fora" (click)="abrirDetalhes('FORA_DRE')">
+                                <th scope="row"><button type="button">Movimentações fora da DRE (entradas menos saídas, não entram no resultado)</button></th>
+                                <td *ngFor="let p of dreResult.periodos">{{ (dreResult.data['FORA_DRE'].periodos[p] || 0) | number:'1.2-2' }}</td>
+                                <td>{{ dreResult.data['FORA_DRE'].total | number:'1.2-2' }}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -348,7 +214,7 @@
             <div class="section-header" style="margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
                 <div>
                     <h2 style="font-size: 18px; font-weight: 700; color: #0f172a; margin: 0;">⚙️ Configuração da DRE</h2>
-                    <p style="font-size: 14px; color: #64748b; margin: 4px 0 0 0;">Mapeie suas categorias financeiras para as linhas do demonstrativo</p>
+                    <p style="font-size: 14px; color: #64748b; margin: 4px 0 0 0;">Alocação padrão de cada categoria. Vale para os lançamentos sem alocação própria e aparece como sugestão na conciliação.</p>
                 </div>
                 <div style="display: flex; align-items: center; background: #f1f5f9; border-radius: 8px; padding: 2px 12px; width: 100%; max-width: 320px;">
                     <ion-icon name="search-outline" style="color: #64748b; margin-right: 8px;"></ion-icon>
@@ -362,7 +228,7 @@
                         <tr style="border-bottom: 2px solid #e2e8f0;">
                             <th style="text-align: left; padding: 12px; font-size: 13px; font-weight: 600; color: #64748b;">CATEGORIA</th>
                             <th style="text-align: left; padding: 12px; font-size: 13px; font-weight: 600; color: #64748b; width: 120px;">TIPO</th>
-                            <th style="text-align: left; padding: 12px; font-size: 13px; font-weight: 600; color: #64748b; width: 350px;">CLASSIFICAÇÃO DRE</th>
+                            <th style="text-align: left; padding: 12px; font-size: 13px; font-weight: 600; color: #64748b; width: 350px;">ALOCAÇÃO PADRÃO NA DRE</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -380,9 +246,9 @@
                                     </span>
                                 </td>
                                 <td style="padding: 14px 12px;">
-                                    <select [ngModel]="cat.classificacao" (change)="salvarClassificacao(cat, $any($event.target).value)"
+                                    <select [ngModel]="cat.alocacaoDre || ''" (change)="salvarAlocacao(cat, $any($event.target).value)"
                                             style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: white; font-size: 13px; color: #334155; outline: none; cursor: pointer;">
-                                        <option [value]="null">Não classificado</option>
+                                        <option value="">Sem alocação</option>
                                         <option *ngFor="let option of dreClassifications" [value]="option.value">{{ option.label }}</option>
                                     </select>
                                 </td>
@@ -402,9 +268,9 @@
                                         </span>
                                     </td>
                                     <td style="padding: 8px 12px;">
-                                        <select [ngModel]="sub.classificacao" (change)="salvarClassificacao(sub, $any($event.target).value)"
+                                        <select [ngModel]="sub.alocacaoDre || ''" (change)="salvarAlocacao(sub, $any($event.target).value)"
                                                 style="width: 100%; padding: 6px; border: 1px solid #e2e8f0; border-radius: 6px; background: white; font-size: 12px; color: #475569; outline: none; cursor: pointer;">
-                                            <option [value]="null">Não classificado</option>
+                                            <option value="">Sem alocação</option>
                                             <option *ngFor="let option of dreClassifications" [value]="option.value">{{ option.label }}</option>
                                         </select>
                                     </td>

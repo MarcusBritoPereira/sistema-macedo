@@ -9,6 +9,7 @@ export interface Subcategory {
   descricao?: string;
   categoriaId: string;
   classificacao?: string;
+  alocacaoDre?: string | null;
   tipo?: 'RECEITA' | 'DESPESA';
 }
 
@@ -17,7 +18,8 @@ export interface Category {
   nome: string;
   tipo: 'RECEITA' | 'DESPESA';
   descricao?: string;
-  classificacao?: string; // DRE Classification
+  classificacao?: string; // Classificação antiga do DRE
+  alocacaoDre?: string | null; // Alocação padrão na DRE
   parentId?: string | null;
   children?: Subcategory[];
   parent?: Category | null;
@@ -42,7 +44,7 @@ export class CategoriesService {
     return this.api.post<Category>('financial/categories', category);
   }
 
-  update(id: string, category: Category): Observable<Category> {
+  update(id: string, category: Partial<Category>): Observable<Category> {
     return this.api.patch<Category>(`financial/categories/${id}`, category);
   }
 

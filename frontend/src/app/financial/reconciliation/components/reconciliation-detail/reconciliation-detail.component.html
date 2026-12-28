@@ -46,6 +46,10 @@
         <label>Categoria</label>
         <span>{{ linked.categoria.nome }}</span>
       </div>
+      <div class="info-row" *ngIf="linked.alocacaoDre">
+        <label>Alocação na DRE</label>
+        <span>{{ rotuloAlocacaoDre(linked.alocacaoDre) }}</span>
+      </div>
       <div class="info-row" *ngIf="linked.centroCusto?.nome">
         <label>Centro de custo</label>
         <span>{{ linked.centroCusto.nome }}</span>
@@ -105,6 +109,10 @@
             <span>{{
               rateio.categoriaFinanceira?.nome || rateio.categoria
             }}</span>
+          </div>
+          <div *ngIf="rateio.alocacaoDre">
+            <label>Alocação na DRE</label>
+            <span>{{ rotuloAlocacaoDre(rateio.alocacaoDre) }}</span>
           </div>
           <div>
             <label>Tipo de custo</label>
@@ -366,6 +374,22 @@
                       class="input-icon"
                     ></ion-icon>
                   </div>
+                </div>
+
+                <!-- Alocação na DRE -->
+                <div class="premium-field-wrapper">
+                  <label class="premium-label" for="alocacao-dre">Alocação na DRE *</label>
+                  <div class="premium-input-container">
+                    <select id="alocacao-dre" [(ngModel)]="form.alocacaoDre" class="premium-select">
+                      <option value="" disabled>Selecione a alocação</option>
+                      <option *ngFor="let a of alocacoesDre" [value]="a.value">{{ a.label }}</option>
+                    </select>
+                    <ion-icon
+                      name="chevron-down-outline"
+                      class="input-icon select-arrow"
+                    ></ion-icon>
+                  </div>
+                  <small class="field-hint" *ngIf="isAlocacaoSugerida(form)">Sugerida para esta categoria. Confira antes de confirmar.</small>
                 </div>
 
                 <!-- Tipo de Lançamento -->
@@ -903,6 +927,7 @@
                   <label class="premium-label">Categoria financeira *</label>
                   <select
                     [(ngModel)]="item.categoriaId"
+                    (ngModelChange)="item.categoriaId = $event; sugerirAlocacaoDre(item)"
                     class="premium-select compact"
                   >
                     <option value="" disabled>Selecione a categoria</option>
@@ -911,6 +936,19 @@
                       [value]="cat.id"
                     >
                       {{ cat.nome }}
+                    </option>
+                  </select>
+                </div>
+
+                <div class="premium-field-wrapper alocacao-rateio">
+                  <label class="premium-label">Alocação na DRE *</label>
+                  <select
+                    [(ngModel)]="item.alocacaoDre"
+                    class="premium-select compact"
+                  >
+                    <option value="" disabled>Selecione a alocação</option>
+                    <option *ngFor="let a of alocacoesDre" [value]="a.value">
+                      {{ a.label }}
                     </option>
                   </select>
                 </div>

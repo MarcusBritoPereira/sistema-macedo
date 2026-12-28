@@ -53,6 +53,10 @@ import {
   OpenReceivable,
   OpenPayable,
 } from '../../../../services/financial/reconciliation';
+import {
+  ALOCACOES_DRE,
+  rotuloAlocacaoDre,
+} from '../../../../services/financial/alocacao-dre';
 import { ReconciliationService } from '../../../../services/financial/reconciliation.service';
 import {
   CategoriesService,
@@ -139,6 +143,10 @@ export class ReconciliationDetailComponent
   private draftTimer?: ReturnType<typeof setInterval>;
   private draftRestored = false;
 
+  readonly alocacoesDre = ALOCACOES_DRE;
+  readonly rotuloAlocacaoDre = rotuloAlocacaoDre;
+  private alocacoesSugeridas: Record<string, string> = {};
+
   // UI State
   activeTab: 'NEW' | 'RECEIVABLE' | 'PAYABLE' | 'TRANSFER' = 'NEW';
   mode: 'FORM' | 'SEARCH' = 'FORM';
@@ -160,6 +168,7 @@ export class ReconciliationDetailComponent
     dataVencimento: '',
     dataCompetencia: '',
     categoriaId: '',
+    alocacaoDre: '',
     fornecedorId: '', // Used for both supplier and client ID
     centroCustoId: '',
     classificacao: '',
@@ -281,6 +290,7 @@ export class ReconciliationDetailComponent
       }
 
       this.restoreDraft();
+      this.loadAlocacoesDre();
       this.draftTimer = setInterval(() => this.saveDraft(), 1000);
 
       // Load active obras
@@ -577,6 +587,7 @@ export class ReconciliationDetailComponent
       );
       if (!exists) {
         this.form.categoriaId = '';
+        this.form.alocacaoDre = '';
       }
     }
   }
@@ -585,12 +596,38 @@ export class ReconciliationDetailComponent
     this.filterCategoriesByClassification();
   }
 
+  private loadAlocacoesDre() {
+    this.reconciliationService.getAlocacoesDre().subscribe({
+      next: (sugestoes) => {
+        this.alocacoesSugeridas = sugestoes || {};
+        // Não troca o que já foi escolhido ou veio do rascunho.
+        for (const alvo of [this.form, ...this.form.items]) {
+          if (!alvo.alocacaoDre) this.sugerirAlocacaoDre(alvo);
+        }
+      },
+      error: (err) => console.error('Erro ao buscar alocações da DRE:', err),
+    });
+  }
+
+  /** Pré-seleciona a alocação da categoria; `alvo` é o formulário ou um rateio. */
+  sugerirAlocacaoDre(alvo: any) {
+    alvo.alocacaoDre = this.alocacoesSugeridas[alvo.categoriaId] || '';
+  }
+
+  isAlocacaoSugerida(alvo: any): boolean {
+    return (
+      !!alvo.alocacaoDre &&
+      alvo.alocacaoDre === this.alocacoesSugeridas[alvo.categoriaId]
+    );
+  }
+
   addItem() {
     this.form.items.push({
       tipoDestino: 'OBRA',
       obraId: '',
       centroCustoId: '',
       categoriaId: this.form.categoriaId || '',
+      alocacaoDre: this.form.alocacaoDre || '',
       tipoCusto: this.form.tipoCusto || 'MATERIAL',
       categoriaCusto: '',
       descricao: '',
@@ -722,7 +759,12 @@ export class ReconciliationDetailComponent
     }
 
     const hasRateios = this.form.items && this.form.items.length > 0;
-    if (!hasRateios && (!this.form.categoriaId || !this.form.centroCustoId))
+    if (
+      !hasRateios &&
+      (!this.form.categoriaId ||
+        !this.form.alocacaoDre ||
+        !this.form.centroCustoId)
+    )
       return false;
     if (
       !hasRateios &&
@@ -752,6 +794,7 @@ export class ReconciliationDetailComponent
   isAllocationValid(item: any): boolean {
     return (
       !!item.categoriaId &&
+      !!item.alocacaoDre &&
       Number(item.valor) >= 0 &&
       (((item.tipoDestino === 'OBRA' || item.tipoDestino === 'POS_OBRA') && !!item.obraId) ||
         (this.isCostCenterDestination(item) && !!item.centroCustoId))
@@ -1031,6 +1074,7 @@ export class ReconciliationDetailComponent
           ? `Transferência entre contas: ${this.statement.descricao}`
           : this.form.descricao,
       categoriaId: this.activeTab === 'TRANSFER' ? null : this.form.categoriaId,
+      alocacaoDre: this.activeTab === 'TRANSFER' ? null : this.form.alocacaoDre,
       fornecedorId:
         this.activeTab === 'TRANSFER' ? null : isCredit ? null : entityId,
       clienteId:
@@ -1066,6 +1110,7 @@ export class ReconciliationDetailComponent
               valor: Number(item.valor),
               categoria: 'OUTROS',
               categoriaFinanceiraId: item.categoriaId,
+              alocacaoDre: item.alocacaoDre,
               tipoDestino:
                 (item.tipoDestino === 'OBRA' || item.tipoDestino === 'POS_OBRA') ? item.tipoDestino : 'CENTRO_CUSTO',
               obraId: (item.tipoDestino === 'OBRA' || item.tipoDestino === 'POS_OBRA') ? item.obraId : null,
@@ -1261,7 +1306,10 @@ export class ReconciliationDetailComponent
         await this.openQuickCreate(qTypeMap[type]);
       } else {
         // Determine which field to set
-        if (type === 'CATEGORY') this.form.categoriaId = data.id;
+        if (type === 'CATEGORY' && this.form.categoriaId !== data.id) {
+          this.form.categoriaId = data.id;
+          this.sugerirAlocacaoDre(this.form);
+        }
         if (type === 'ENTITY') this.form.fornecedorId = data.id;
         if (type === 'COST_CENTER') this.form.centroCustoId = data.id;
       }
@@ -1329,6 +1377,10 @@ export class ReconciliationDetailComponent
         this.allCategories = [...this.localCategories];
         this.filterCategoriesByClassification();
         this.form.categoriaId = data.id;
+        if (data.alocacaoDre) {
+          this.alocacoesSugeridas[data.id] = data.alocacaoDre;
+        }
+        this.sugerirAlocacaoDre(this.form);
       } else if (type === 'SUPPLIER') {
         this.localSuppliers.push(data);
         this.form.fornecedorId = data.id;

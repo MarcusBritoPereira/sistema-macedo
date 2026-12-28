@@ -1,5 +1,5 @@
 import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
-import { TipoCategoria, ClassificacaoDRE } from '@prisma/client';
+import { AlocacaoDRE, TipoCategoria, ClassificacaoDRE } from '@prisma/client';
 
 export class CreateCategoryDto {
   @IsString()
@@ -17,6 +17,11 @@ export class CreateCategoryDto {
   @IsEnum(ClassificacaoDRE)
   @IsOptional()
   classificacao?: ClassificacaoDRE;
+
+  @IsEnum(AlocacaoDRE)
+  @IsOptional()
+  alocacaoDre?: AlocacaoDRE | null;
+
   @IsString()
   @IsOptional()
   parentId?: string;

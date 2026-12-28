@@ -9,6 +9,8 @@ import {
 import { addIcons } from 'ionicons';
 import { closeOutline, calendarOutline, cashOutline, addOutline } from 'ionicons/icons';
 import { FinancialService, Transaction } from '../../../services/financial/financial';
+import { ALOCACOES_DRE } from '../../../services/financial/alocacao-dre';
+import { ReconciliationService } from '../../../services/financial/reconciliation.service';
 import { CategoriesService } from '../../../services/financial/categories.service';
 import { CostCentersService } from '../../../services/financial/cost-centers.service';
 import { ClientsService } from '../../../services/clients/clients';
@@ -55,6 +57,9 @@ export class TransactionModalComponent implements OnInit {
         observacoes: ''
     };
 
+    readonly alocacoesDre = ALOCACOES_DRE;
+    private alocacoesSugeridas: Record<string, string> = {};
+
     categories: any[] = [];
     costCenters: any[] = [];
     bankAccounts: any[] = [];
@@ -67,6 +72,7 @@ export class TransactionModalComponent implements OnInit {
         private costCentersService: CostCentersService,
         private financialService: FinancialService,
         private clientsService: ClientsService,
+        private reconciliationService: ReconciliationService,
         private http: HttpClient
     ) {
         addIcons({ closeOutline, calendarOutline, cashOutline, addOutline });
@@ -92,7 +98,17 @@ export class TransactionModalComponent implements OnInit {
         }
     }
 
+    /** Ao trocar a categoria, traz a alocação usada nela; sem sugestão, mantém a atual. */
+    onCategoriaChange() {
+        const sugerida = this.alocacoesSugeridas[this.formData.categoriaId || ''];
+        if (sugerida) this.formData.alocacaoDre = sugerida;
+    }
+
     loadOptions() {
+        this.reconciliationService.getAlocacoesDre().subscribe({
+            next: (sugestoes) => this.alocacoesSugeridas = sugestoes || {},
+            error: (err) => console.error('Erro ao buscar alocações da DRE', err)
+        });
         this.categoriesService.findAll().subscribe((cats: any[]) => this.categories = cats);
         this.costCentersService.findAll().subscribe((ccs: any[]) => this.costCenters = ccs.filter((c: any) => c.ativo !== false && c.aceitaLancamento !== false));
         this.financialService.getBankAccounts().subscribe({
@@ -129,6 +145,7 @@ export class TransactionModalComponent implements OnInit {
 
         if (form.descricao !== original.descricao) changes['descricao'] = form.descricao;
         if ((form.observacoes || '') !== (original.observacoes || '')) changes['observacoes'] = form.observacoes || '';
+        if ((form.alocacaoDre || null) !== (original.alocacaoDre || null)) changes['alocacaoDre'] = form.alocacaoDre || null;
         if ((form.obraId || null) !== (original.obraId || null)) changes['obraId'] = form.obraId || null;
         for (const field of ['categoriaId', 'centroCustoId', 'contaBancariaId'] as const) {
             if (form[field] && form[field] !== original[field]) changes[field] = form[field];

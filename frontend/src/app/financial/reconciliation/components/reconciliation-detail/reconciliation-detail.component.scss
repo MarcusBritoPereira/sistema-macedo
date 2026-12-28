@@ -867,3 +867,16 @@
     justify-content: stretch;
   }
 }
+
+.field-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #15803d;
+}
+
+@media (min-width: 768px) {
+  .alocacao-rateio {
+    grid-column: span 2;
+  }
+}

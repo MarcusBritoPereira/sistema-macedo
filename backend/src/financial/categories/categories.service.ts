@@ -26,6 +26,9 @@ export class CategoriesService {
     if (dto.classificacao !== undefined) {
       data.classificacao = dto.classificacao || null;
     }
+    if (dto.alocacaoDre !== undefined) {
+      data.alocacaoDre = dto.alocacaoDre || null;
+    }
     if (dto.parentId !== undefined) data.parentId = dto.parentId || null;
     return data;
   }

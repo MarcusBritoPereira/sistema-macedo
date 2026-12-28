@@ -29,8 +29,8 @@
       <span>Ficaram de fora {{ pendencias.dre.despesas | currency: 'BRL' }} em despesas e {{ pendencias.dre.receitas | currency: 'BRL' }} em receitas.</span>
     </summary>
     <p>
-      {{ pendencias.dre.categorias }} categorias em uso estão sem classificação. Escolha a linha do DRE de cada uma, de preferência com o contador.
-      <a routerLink="/financial/dre" [queryParams]="{ aba: 'config' }">Classificar categorias</a>
+      {{ pendencias.dre.categorias }} categorias em uso estão sem alocação na DRE. Defina a alocação padrão de cada uma, de preferência com o contador.
+      <a routerLink="/financial/dre" [queryParams]="{ aba: 'config' }">Definir alocações</a>
     </p>
   </details>
 

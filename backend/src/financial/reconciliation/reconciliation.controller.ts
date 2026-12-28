@@ -109,6 +109,11 @@ export class ReconciliationController {
     );
   }
 
+  @Get('alocacoes-dre')
+  getAlocacoesDre() {
+    return this.service.sugerirAlocacoesDre();
+  }
+
   @Post('create-and-link')
   createAndLink(
     @Body()

@@ -2,14 +2,17 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { IonicModule, LoadingController, ModalController } from '@ionic/angular';
+import { IonicModule, LoadingController, ModalController, ToastController } from '@ionic/angular';
 import { DreService } from '../../services/financial/dre.service';
 import { FinancialService, BankAccount } from '../../services/financial/financial';
 import { CostCenter } from '../../services/financial/cost-centers.service';
+import { ALOCACOES_DRE, RELATORIO_DRE, rotuloAlocacaoDre } from '../../services/financial/alocacao-dre';
 import { DREParams, DREResult } from '../../services/financial/dre';
 import { CategoriesService, Category } from '../../services/financial/categories.service';
 import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import { DreDrilldownModalComponent } from './components/dre-drilldown-modal/dre-drilldown-modal.component';
+import { addIcons } from 'ionicons';
+import { chevronDownOutline, chevronForwardOutline } from 'ionicons/icons';
 import { Chart, registerables } from 'chart.js';
 
 Chart.register(...registerables);
@@ -40,11 +43,12 @@ export class DrePage implements OnInit {
   
   charts: { [key: string]: Chart } = {};
 
+  readonly linhas = RELATORIO_DRE;
+  readonly rotulo = rotuloAlocacaoDre;
+
   expandedBlocks: { [key: string]: boolean } = {
-    'RECEITAS': true,
-    'CUSTO_SERVICOS_PRESTADOS': true,
-    'DESPESAS_OPERACIONAIS': false,
-    'OUTROS': false
+    receitaBruta: true,
+    custosDiretos: true
   };
 
   // Tabs navigation
@@ -54,29 +58,17 @@ export class DrePage implements OnInit {
   categories: Category[] = [];
   searchTerm = '';
 
-  dreClassifications = [
-    { value: 'RECEITA_RECORRENTE', label: '1. Receita Recorrente' },
-    { value: 'RECEITA_NAO_RECORRENTE', label: '1. Receita Não Recorrente' },
-    { value: 'DEDUCOES_RECEITA', label: '2. Deduções de Receita' },
-    { value: 'IMPOSTOS_LUCRO', label: '2. Impostos sobre Lucro' },
-    { value: 'CUSTO_SERVICOS_PRESTADOS', label: '4. Custo de Serviços Prestados (CPV/CSP)' },
-    { value: 'DESPESA_ADMINISTRATIVA', label: '6. Despesa Administrativa' },
-    { value: 'DESPESA_COMERCIAL', label: '6. Despesa Comercial' },
-    { value: 'DESPESA_ESTRUTURAL', label: '6. Despesa Estrutural' },
-    { value: 'DESPESA_SOCIOS', label: '6. Despesa de Sócios' },
-    { value: 'DESPESA_FINANCEIRA', label: '8. Despesa Financeira' },
-    { value: 'RECEITA_FINANCEIRA', label: '8. Receita Financeira' },
-    { value: 'INVESTIMENTOS', label: '10. Investimentos' },
-    { value: 'OUTROS', label: 'Outros (Não classificado)' }
-  ];
+  readonly dreClassifications = ALOCACOES_DRE;
 
   constructor(
     private dreService: DreService,
     private financialService: FinancialService,
     private categoriesService: CategoriesService,
     private modalCtrl: ModalController,
-    route: ActivatedRoute
+    route: ActivatedRoute,
+    private toastController: ToastController
   ) {
+    addIcons({ chevronDownOutline, chevronForwardOutline });
     if (route.snapshot.queryParamMap.get('aba') === 'config') this.activeTab = 'config';
     const today = new Date();
     const startDate = subMonths(today, 6);
@@ -108,25 +100,24 @@ export class DrePage implements OnInit {
     });
   }
 
-  salvarClassificacao(cat: any, classificacao: string) {
+  salvarAlocacao(cat: any, alocacaoDre: string) {
     if (!cat.id) return;
-    const payload: Category = {
-      id: cat.id,
-      nome: cat.nome,
-      tipo: cat.tipo || 'DESPESA',
-      descricao: cat.descricao || cat.description,
-      classificacao: classificacao || undefined,
-      parentId: cat.parentId || null
-    };
-    this.categoriesService.update(cat.id, payload).subscribe({
+    this.categoriesService.update(cat.id, { alocacaoDre: alocacaoDre || null }).subscribe({
       next: () => {
-        cat.classificacao = classificacao;
+        cat.alocacaoDre = alocacaoDre || null;
         this.gerarDRE(); // Regenerate DRE report
       },
       error: (err: any) => {
-        console.error('Erro ao salvar classificação da categoria', err);
+        console.error('Erro ao salvar alocação da categoria', err);
+        this.avisar(`Não foi possível salvar a alocação de ${cat.nome}. Tente de novo.`);
+        this.carregarCategorias();
       }
     });
+  }
+
+  private async avisar(message: string) {
+    const toast = await this.toastController.create({ message, duration: 4000, color: 'danger' });
+    await toast.present();
   }
 
   get filteredCategories() {
@@ -175,12 +166,12 @@ export class DrePage implements OnInit {
 
     if (this.charts['expenses']) this.charts['expenses'].destroy();
 
-    const categories = Object.keys(this.dreResult!.data).filter(cat => 
-        cat.startsWith('DESPESA') || cat === 'CUSTO_SERVICOS_PRESTADOS'
-    );
-    
-    const data = categories.map(cat => Number(this.dreResult!.data[cat].total) || 0);
-    const labels = categories.map(cat => cat.replace(/_/g, ' '));
+    const linhas = this.linhas
+      .filter(l => ['custosDiretos', 'custosIndiretos', 'despesasOperacionais'].includes(l.total))
+      .reduce<string[]>((todas, l) => [...todas, ...this.itensVisiveis(l.itens)], [])
+      .filter(chave => Number(this.dreResult!.data[chave].total) > 0);
+    const data = linhas.map(chave => Number(this.dreResult!.data[chave].total));
+    const labels = linhas.map(rotuloAlocacaoDre);
 
     this.charts['expenses'] = new Chart(ctx, {
       type: 'doughnut',
@@ -189,7 +180,7 @@ export class DrePage implements OnInit {
         datasets: [{
           data,
           backgroundColor: [
-            '#ff6384', '#36a2eb', '#cc65fe', '#ffce56', '#4bc0c0', '#f67019'
+            '#1d4ed8', '#0891b2', '#7c3aed', '#d97706', '#94a3b8', '#be123c', '#15803d', '#a16207', '#db2777', '#64748b'
           ]
         }]
       },
@@ -245,6 +236,11 @@ export class DrePage implements OnInit {
         }
       }
     } as any);
+  }
+
+  /** "A detalhar" é resto da classificação antiga: some quando zera. */
+  itensVisiveis(itens: string[] = []): string[] {
+    return itens.filter(chave => !chave.endsWith('_A_DETALHAR') || this.dreResult?.data[chave]?.detalhes?.quantidade_lancamentos);
   }
 
   toggleBlock(block: string) {

@@ -87,7 +87,7 @@
         <div style="display: flex; align-items: center; width: 100%;">
             <ion-item fill="outline" class="input-item" style="flex: 1; --border-radius: 8px;">
                 <ion-label position="stacked">Categoria *</ion-label>
-                <ion-select [(ngModel)]="formData.categoriaId" interface="action-sheet" placeholder="Selecione">
+                <ion-select [(ngModel)]="formData.categoriaId" (ionChange)="onCategoriaChange()" interface="action-sheet" placeholder="Selecione">
                     <ion-select-option *ngFor="let cat of categories" [value]="cat.id">{{ cat.nome }}</ion-select-option>
                 </ion-select>
             </ion-item>
@@ -95,6 +95,14 @@
                 <ion-icon slot="icon-only" name="add-outline" style="font-size: 24px; color: #16a34a;"></ion-icon>
             </ion-button>
         </div>
+
+        <!-- Alocação na DRE -->
+        <ion-item fill="outline" class="input-item">
+            <ion-label position="stacked">Alocação na DRE</ion-label>
+            <ion-select [(ngModel)]="formData.alocacaoDre" interface="action-sheet" placeholder="Padrão da categoria">
+                <ion-select-option *ngFor="let a of alocacoesDre" [value]="a.value">{{ a.label }}</ion-select-option>
+            </ion-select>
+        </ion-item>
 
         <!-- Centro de Custo -->
         <ion-item fill="outline" class="input-item">

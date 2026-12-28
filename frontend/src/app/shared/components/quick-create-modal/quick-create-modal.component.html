@@ -26,8 +26,8 @@
         </ion-item>
 
         <ion-item class="input-item" *ngIf="entityType === 'CATEGORY'">
-            <ion-label position="stacked">Classificação DRE</ion-label>
-            <ion-select [(ngModel)]="form.classificacao" name="classificacao" placeholder="Selecione">
+            <ion-label position="stacked">Alocação DRE</ion-label>
+            <ion-select [(ngModel)]="form.alocacaoDre" name="alocacaoDre" placeholder="Selecione">
                 <ion-select-option *ngFor="let opt of dreOptions" [value]="opt.value">
                     {{ opt.label }}
                 </ion-select-option>

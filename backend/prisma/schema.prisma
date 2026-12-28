@@ -211,6 +211,7 @@ model LancamentoFinanceiro {
   tipoLancamento TipoClassificacaoLancamento? @map("tipo_lancamento")
   tipoCusto      TipoCustoLancamento?         @map("tipo_custo")
   categoriaCusto String?                      @map("categoria_custo")
+  alocacaoDre    AlocacaoDRE?                 @map("alocacao_dre")
 
   recurrenciaId String?
   recurrencia   Recurrencia? @relation(fields: [recurrenciaId], references: [id])
@@ -452,6 +453,7 @@ model CategoriaFinanceira {
   tipo          TipoCategoria // RECEITA ou DESPESA
   descricao     String?
   classificacao ClassificacaoDRE?
+  alocacaoDre   AlocacaoDRE?      @map("alocacao_dre") // padrão da categoria
 
   parentId String?
   parent   CategoriaFinanceira?  @relation("CategoriaHierarchy", fields: [parentId], references: [id])
@@ -490,6 +492,7 @@ model RateioLancamento {
   tipoDestino    TipoDestinoRateio?   @map("tipo_destino")
   tipoCusto      TipoCustoLancamento? @map("tipo_custo")
   categoriaCusto String?              @map("categoria_custo")
+  alocacaoDre    AlocacaoDRE?         @map("alocacao_dre")
   descricaoItem  String?              @map("descricao_item")
   quantidade     Decimal?             @db.Decimal(12, 3)
   valorUnitario  Decimal?             @map("valor_unitario") @db.Decimal(10, 2)
@@ -536,6 +539,27 @@ model DreCache {
   updatedAt DateTime @updatedAt
 
   @@map("dre_cache")
+}
+
+// Linhas do DRE. ClassificacaoDRE é a versão antiga, por categoria.
+enum AlocacaoDRE {
+  RECEITA_BRUTA_OBRAS
+  RECEITA_BRUTA_PROJETOS
+  DEDUCOES_RECEITA
+  CUSTO_DIRETO_MATERIAIS
+  CUSTO_DIRETO_MAO_DE_OBRA
+  CUSTO_DIRETO_TERCEIRIZADOS
+  CUSTO_DIRETO_EQUIPAMENTOS
+  CUSTO_INDIRETO_OBRA
+  CUSTO_INDIRETO_TERCEIRIZADOS
+  DESPESAS_ADMINISTRATIVAS
+  DESPESAS_COMERCIAIS
+  RECEITAS_FINANCEIRAS
+  DESPESAS_FINANCEIRAS
+  OUTRAS_RECEITAS_OPERACIONAIS
+  OUTRAS_DESPESAS_OPERACIONAIS
+  IRPJ_CSLL
+  FORA_DRE
 }
 
 enum ClassificacaoDRE {

@@ -1,3 +1,5 @@
+import { AlocacaoDRE } from '@prisma/client';
+import { ehAlocacaoDre } from '../dre/alocacao-dre';
 import {
   Injectable,
   NotFoundException,
@@ -1043,12 +1045,62 @@ export class ReconciliationService {
     });
   }
 
+  /**
+   * Alocação na DRE sugerida para cada categoria: a mais usada nas últimas 10
+   * conciliações dela (no empate, a mais recente) ou, sem histórico, o padrão
+   * configurado na categoria.
+   */
+  async sugerirAlocacoesDre(): Promise<Record<string, AlocacaoDRE>> {
+    const [usadas, categorias] = await Promise.all([
+      this.prisma.$queryRaw<{ categoriaId: string; alocacao: AlocacaoDRE }[]>`
+        WITH usos AS (
+          SELECT l."categoriaId" AS k, l.alocacao_dre AS a, l."createdAt" AS em
+          FROM lancamentos_financeiros l
+          WHERE l.alocacao_dre IS NOT NULL AND l."categoriaId" IS NOT NULL
+            AND EXISTS (SELECT 1 FROM conciliacoes_bancarias c
+                        WHERE c."lancamentoFinanceiroId" = l.id)
+            AND NOT EXISTS (SELECT 1 FROM rateios_lancamento r
+                            WHERE r."lancamentoId" = l.id)
+          UNION ALL
+          SELECT r."categoriaFinanceiraId", r.alocacao_dre, r."createdAt"
+          FROM rateios_lancamento r
+          WHERE r.alocacao_dre IS NOT NULL
+            AND r."categoriaFinanceiraId" IS NOT NULL
+            AND EXISTS (SELECT 1 FROM conciliacoes_bancarias c
+                        WHERE c."lancamentoFinanceiroId" = r."lancamentoId")
+        ), recentes AS (
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY k ORDER BY em DESC) AS n
+          FROM usos
+        )
+        SELECT DISTINCT ON (k) k AS "categoriaId", a::text AS alocacao
+        FROM recentes WHERE n <= 10
+        GROUP BY k, a
+        ORDER BY k, COUNT(*) DESC, MAX(em) DESC`,
+      this.prisma.categoriaFinanceira.findMany({
+        where: { alocacaoDre: { not: null } },
+        select: { id: true, alocacaoDre: true },
+      }),
+    ]);
+    const sugestoes: Record<string, AlocacaoDRE> = {};
+    for (const c of categorias) sugestoes[c.id] = c.alocacaoDre!;
+    for (const u of usadas) sugestoes[u.categoriaId] = u.alocacao;
+    return sugestoes;
+  }
+
   async createAndLink(
     statementId: string,
     data: any,
     confirmacaoManual?: boolean,
     userId?: string,
   ) {
+    const sugestoes = await this.sugerirAlocacoesDre();
+    const resolverAlocacao = (escolhida: any, categoria: string | null) => {
+      if (!escolhida) return (categoria && sugestoes[categoria]) || null;
+      if (!ehAlocacaoDre(escolhida))
+        throw new BadRequestException('Alocação na DRE inválida.');
+      return escolhida;
+    };
+
     return this.prisma.$transaction(async (tx) => {
       const statement = await tx.extratoBancario.findUnique({
         where: { id: statementId },
@@ -1094,6 +1146,10 @@ export class ReconciliationService {
         tipoDestino: sanitize(rateio.tipoDestino) || 'CENTRO_CUSTO',
         tipoCusto: sanitize(rateio.tipoCusto),
         categoriaCusto: sanitize(rateio.categoriaCusto),
+        alocacaoDre: resolverAlocacao(
+          sanitize(rateio.alocacaoDre),
+          sanitize(rateio.categoriaFinanceiraId),
+        ),
         descricaoItem: sanitize(rateio.descricaoItem),
         quantidade: rateio.quantidade ? Number(rateio.quantidade) : null,
         valorUnitario: rateio.valorUnitario
@@ -1262,6 +1318,7 @@ export class ReconciliationService {
             dataCompetencia: competenciaDate,
             status: 'CONCILIADO',
             contaBancariaId: contaOrigemId,
+            alocacaoDre: 'FORA_DRE',
             observacoes: `Transferência conciliada: ${statement.descricao}`,
           },
         });
@@ -1276,6 +1333,7 @@ export class ReconciliationService {
             dataCompetencia: competenciaDate,
             status: 'REALIZADO',
             contaBancariaId: contaDestinoId,
+            alocacaoDre: 'FORA_DRE',
             observacoes: `Transferência gerada via conciliação: ${statement.descricao}`,
           },
         });
@@ -1327,6 +1385,12 @@ export class ReconciliationService {
             tipoLancamento: tipoLancamento,
             tipoCusto: tipoCusto,
             categoriaCusto: categoriaCusto,
+            alocacaoDre:
+              normalizedRateios.length === 1
+                ? normalizedRateios[0].alocacaoDre
+                : normalizedRateios.length > 1
+                  ? null
+                  : resolverAlocacao(sanitize(data.alocacaoDre), categoriaId),
             observacoes:
               observacoes ||
               `Criado via conciliação bancária: ${statement.descricao}`,

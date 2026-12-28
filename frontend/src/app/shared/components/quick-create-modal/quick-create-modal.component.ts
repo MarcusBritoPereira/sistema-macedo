@@ -1,3 +1,4 @@
+import { ALOCACOES_DRE } from '../../../services/financial/alocacao-dre';
 import { Component, Input, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -29,7 +30,7 @@ export class QuickCreateModalComponent implements OnInit {
         nome: '',
         descricao: '', // Optional
         tipo: 'DESPESA', // Only for Category
-        classificacao: '', // New field
+        alocacaoDre: '',
         cpfCnpj: '', // Optional for Supplier/Client
         observacoes: ''
     };
@@ -43,7 +44,7 @@ export class QuickCreateModalComponent implements OnInit {
         private costCentersService: CostCentersService
     ) { }
 
-    dreOptions: any[] = [];
+    dreOptions = ALOCACOES_DRE;
 
     ngOnInit() {
         this.form.nome = this.initialName || '';
@@ -55,35 +56,10 @@ export class QuickCreateModalComponent implements OnInit {
         switch (this.entityType) {
             case 'CATEGORY': 
                 this.title = 'Nova Categoria'; 
-                this.updateDreOptions();
                 break;
             case 'SUPPLIER': this.title = 'Novo Fornecedor'; break;
             case 'CLIENT': this.title = 'Novo Cliente'; break;
             case 'COST_CENTER': this.title = 'Novo Centro de Custo'; break;
-        }
-    }
-
-    updateDreOptions() {
-        if (this.form.tipo === 'RECEITA') {
-            this.dreOptions = [
-                { value: 'RECEITA_RECORRENTE', label: 'Receita Recorrente' },
-                { value: 'RECEITA_NAO_RECORRENTE', label: 'Receita Não Recorrente' },
-                { value: 'RECEITA_FINANCEIRA', label: 'Receita Financeira' },
-                { value: 'OUTROS', label: 'Outros' }
-            ];
-        } else {
-            this.dreOptions = [
-                { value: 'DESPESA_ADMINISTRATIVA', label: 'Despesa Administrativa' },
-                { value: 'CUSTO_SERVICOS_PRESTADOS', label: 'Custo dos Serviços Prestados' },
-                { value: 'DEDUCOES_RECEITA', label: 'Deduções da Receita' },
-                { value: 'DESPESA_COMERCIAL', label: 'Despesa Comercial' },
-                { value: 'DESPESA_ESTRUTURAL', label: 'Despesa Estrutural' },
-                { value: 'DESPESA_SOCIOS', label: 'Despesa Sócios' },
-                { value: 'DESPESA_FINANCEIRA', label: 'Despesa Financeira' },
-                { value: 'IMPOSTOS_LUCRO', label: 'Impostos s/ Lucro' },
-                { value: 'INVESTIMENTOS', label: 'Investimentos' },
-                { value: 'OUTROS', label: 'Outros' }
-            ];
         }
     }
 
@@ -117,7 +93,7 @@ export class QuickCreateModalComponent implements OnInit {
             nome: this.form.nome,
             tipo: this.form.tipo as 'RECEITA' | 'DESPESA',
             descricao: this.form.descricao,
-            classificacao: this.form.classificacao
+            alocacaoDre: this.form.alocacaoDre || undefined
         };
         this.categoriesService.create(payload).subscribe({
             next: (res) => this.modalCtrl.dismiss(res),

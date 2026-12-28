@@ -96,15 +96,22 @@ export class PendenciasService {
   }
 
   private async resumirDre(ano: number): Promise<ResumoDre> {
-    const semClassificacao = {
+    const semAlocacao = {
+      alocacaoDre: null,
       OR: [{ classificacao: null }, { classificacao: 'OUTROS' as const }],
     };
+    const usadaSemAlocacao = { some: { alocacaoDre: null } };
     const [categorias, relatorio]: [number, unknown] = await Promise.all([
       this.prisma.categoriaFinanceira.count({
         where: {
           AND: [
-            semClassificacao,
-            { OR: [{ lancamentos: { some: {} } }, { rateios: { some: {} } }] },
+            semAlocacao,
+            {
+              OR: [
+                { lancamentos: usadaSemAlocacao },
+                { rateios: usadaSemAlocacao },
+              ],
+            },
           ],
         },
       }),

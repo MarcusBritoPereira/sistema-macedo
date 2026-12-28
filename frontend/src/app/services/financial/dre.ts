@@ -10,6 +10,7 @@ export interface DRESubcategoria {
 export interface DRECategoria {
   total: number;
   periodos: DREPeriodo;
+  detalhes?: { quantidade_lancamentos: number };
   subcategorias: {
     [key: string]: DRESubcategoria;
   };

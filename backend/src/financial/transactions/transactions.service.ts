@@ -287,6 +287,12 @@ export class FinancialTransactionsService {
     if (data.obraId !== undefined && data.obraId !== old.obraId) {
       changes.obraId = data.obraId;
     }
+    if (
+      data.alocacaoDre !== undefined &&
+      data.alocacaoDre !== old.alocacaoDre
+    ) {
+      changes.alocacaoDre = data.alocacaoDre;
+    }
     if (data.valor !== undefined && Number(data.valor) !== Number(old.valor)) {
       changes.valor = data.valor;
     }
@@ -298,7 +304,7 @@ export class FinancialTransactionsService {
     });
     if (rateios.length > 1) {
       throw new BadRequestException(
-        'Este lançamento está dividido em rateios. Para mudar categoria, centro de custo, obra ou valor, desconcilie e concilie de novo com a divisão correta.',
+        'Este lançamento está dividido em rateios. Para mudar categoria, alocação na DRE, centro de custo, obra ou valor, desconcilie e concilie de novo com a divisão correta.',
       );
     }
     if (rateios.length === 1) {
@@ -368,6 +374,7 @@ export class FinancialTransactionsService {
         ? { connect: { id: data.fornecedorId } }
         : undefined,
       obra: data.obraId ? { connect: { id: data.obraId } } : undefined,
+      alocacaoDre: data.alocacaoDre,
       tipoLancamento: data.tipo === 'RECEITA' ? null : data.tipoLancamento,
       tipoCusto: data.tipo === 'RECEITA' ? null : data.tipoCusto,
       categoriaCusto: data.tipo === 'RECEITA' ? null : data.categoriaCusto,
@@ -395,6 +402,7 @@ export class FinancialTransactionsService {
       clienteId: data.clienteId || null,
       fornecedorId: data.fornecedorId || null,
       obraId: data.obraId || null,
+      alocacaoDre: data.alocacaoDre || null,
       tipoLancamento: data.tipoLancamento || null,
       tipoCusto: data.tipoCusto || null,
       categoriaCusto: data.categoriaCusto || null,
@@ -443,6 +451,7 @@ export class FinancialTransactionsService {
         : data.obraId === null
           ? { disconnect: true }
           : undefined,
+      alocacaoDre: data.alocacaoDre,
       tipoLancamento: data.tipo === 'RECEITA' ? null : data.tipoLancamento,
       tipoCusto: data.tipo === 'RECEITA' ? null : data.tipoCusto,
       categoriaCusto: data.tipo === 'RECEITA' ? null : data.categoriaCusto,

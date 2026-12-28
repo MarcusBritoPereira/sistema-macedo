@@ -13,6 +13,7 @@ export interface Transaction {
   tipo: 'RECEITA' | 'DESPESA';
   status: 'PREVISTO' | 'PARCIAL' | 'REALIZADO' | 'CONCILIADO' | 'CANCELADO';
   categoriaId?: string;
+    alocacaoDre?: string | null;
   centroCustoId?: string;
   contratoId?: string;
   clienteId?: string;

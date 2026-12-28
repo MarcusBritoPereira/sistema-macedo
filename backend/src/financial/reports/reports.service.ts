@@ -744,7 +744,10 @@ export class ReportsService {
 
     for (const t of transactions) {
       if (t.tipo !== 'DESPESA') continue;
-      if (t.categoria?.classificacao === 'IMPOSTOS_LUCRO') {
+      const ehImposto =
+        t.categoria?.classificacao === 'IMPOSTOS_LUCRO' ||
+        (t.alocacaoDre || t.categoria?.alocacaoDre) === 'IRPJ_CSLL';
+      if (t.categoria && ehImposto) {
         const n = (t.categoria.nome || '').toLowerCase();
         const val = Math.abs(Number(t.valor));
         if (n.includes('icms')) estadual += val;

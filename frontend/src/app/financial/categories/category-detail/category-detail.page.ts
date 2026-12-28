@@ -1,3 +1,4 @@
+import { ALOCACOES_DRE } from '../../../services/financial/alocacao-dre';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -126,7 +127,7 @@ export class CategoryDetailPage implements OnInit {
       nome: this.category.nome?.trim() || '',
       tipo: this.category.tipo,
       descricao: this.category.descricao?.trim() || undefined,
-      classificacao: this.category.classificacao || undefined,
+      alocacaoDre: this.category.alocacaoDre || null,
       parentId: this.category.parentId || null,
     };
   }
@@ -329,21 +330,5 @@ export class CategoryDetailPage implements OnInit {
     });
     await alert.present();
   }
-  dreOptions = [
-    { value: 'RECEITA_RECORRENTE', label: 'Receita Recorrente' },
-    { value: 'RECEITA_NAO_RECORRENTE', label: 'Receita Não Recorrente' },
-    { value: 'DEDUCOES_RECEITA', label: 'Deduções da Receita' },
-    {
-      value: 'CUSTO_SERVICOS_PRESTADOS',
-      label: 'Custo dos Serviços Prestados',
-    },
-    { value: 'DESPESA_ADMINISTRATIVA', label: 'Despesa Administrativa' },
-    { value: 'DESPESA_COMERCIAL', label: 'Despesa Comercial' },
-    { value: 'DESPESA_ESTRUTURAL', label: 'Despesa Estrutural' },
-    { value: 'DESPESA_SOCIOS', label: 'Despesa Sócios' },
-    { value: 'DESPESA_FINANCEIRA', label: 'Despesa Financeira' },
-    { value: 'RECEITA_FINANCEIRA', label: 'Receita Financeira' },
-    { value: 'IMPOSTOS_LUCRO', label: 'Impostos s/ Lucro' },
-    { value: 'OUTROS', label: 'Outros' },
-  ];
+  dreOptions = ALOCACOES_DRE;
 }

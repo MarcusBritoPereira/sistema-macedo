@@ -1,5 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, ClassificacaoDRE, StatusLancamento } from '@prisma/client';
+import { Prisma, StatusLancamento } from '@prisma/client';
+import {
+  LINHAS_DRE,
+  LinhaDre,
+  NAO_ALOCADO,
+  definirLinha,
+  valorNaLinha,
+} from './alocacao-dre';
 import { PrismaService } from '../../prisma/prisma.service';
 import { GerarDreDto, DRERegime, DREGranularidade } from './dto/gerar-dre.dto';
 import {
@@ -24,7 +31,7 @@ type DreItem = {
   lancamentoId: string;
   tipo: string;
   valor: number;
-  categoria: ClassificacaoDRE;
+  categoria: LinhaDre;
   subcategoria: string;
   data: Date;
   descricao: string;
@@ -34,6 +41,30 @@ type DreItem = {
 
 /** Conciliado é um pagamento confirmado pelo banco; também entra no caixa. */
 const STATUS_PAGOS: StatusLancamento[] = ['REALIZADO', 'CONCILIADO'];
+
+const TOTAIS = [
+  'receitaBruta',
+  'deducoes',
+  'receitaLiquida',
+  'custosDiretos',
+  'custosIndiretos',
+  'lucroBruto',
+  'despesasOperacionais',
+  'outrasOperacionais',
+  'resultadoOperacional',
+  'resultadoFinanceiro',
+  'resultadoAntesImpostos',
+  'irpjCsll',
+  'resultadoLiquido',
+] as const;
+
+/** Margem: total de cima sobre a base. */
+const MARGENS: Record<string, (typeof TOTAIS)[number]> = {
+  receitaLiquida: 'receitaBruta',
+  lucroBruto: 'receitaLiquida',
+  resultadoOperacional: 'receitaLiquida',
+  resultadoLiquido: 'receitaLiquida',
+};
 
 @Injectable()
 export class DreService {
@@ -146,10 +177,7 @@ export class DreService {
               valor: Number(r.valor),
               centroCustoId: r.centroCustoId,
               centroCusto: r.centroCusto?.nome,
-              categoria: this.classificar(
-                r.categoriaFinanceira?.classificacao,
-                r.categoria,
-              ),
+              categoria: definirLinha(r.alocacaoDre, r.categoriaFinanceira),
               subcategoria:
                 r.subcategoria || r.categoriaFinanceira?.nome || 'Outros',
             }))
@@ -158,7 +186,7 @@ export class DreService {
                 valor: Number(l.valor),
                 centroCustoId: l.centroCustoId,
                 centroCusto: l.centroCusto?.nome,
-                categoria: this.classificar(l.categoria?.classificacao),
+                categoria: definirLinha(l.alocacaoDre, l.categoria),
                 subcategoria: l.categoria?.nome || 'Não categorizado',
               },
             ];
@@ -174,7 +202,11 @@ export class DreService {
           itens.push({
             lancamentoId: l.id,
             tipo: l.tipo,
-            valor: parte.valor * proporcao,
+            valor: valorNaLinha(
+              parte.categoria,
+              l.tipo,
+              parte.valor * proporcao,
+            ),
             categoria: parte.categoria,
             subcategoria: parte.subcategoria,
             data: parcela.data,
@@ -186,13 +218,6 @@ export class DreService {
       }
     }
     return itens;
-  }
-
-  /** Usa a primeira classificação válida, dando preferência à atual da categoria. */
-  private classificar(...opcoes: (string | null | undefined)[]) {
-    const validas = Object.values(ClassificacaoDRE) as string[];
-    return (opcoes.find((o) => o && validas.includes(o)) ||
-      'OUTROS') as ClassificacaoDRE;
   }
 
   async gerar(dto: GerarDreDto) {
@@ -234,7 +259,7 @@ export class DreService {
       const pKey = this.getPeriodKey(item.data, granularidade);
       const cat = item.categoria;
 
-      if (cat === 'OUTROS') {
+      if (cat === NAO_ALOCADO) {
         if (item.tipo === 'RECEITA')
           result.naoClassificado.receitas += item.valor;
         else result.naoClassificado.despesas += item.valor;
@@ -354,9 +379,8 @@ export class DreService {
   }
 
   private initializeResultStructure(periodos: string[], dto: GerarDreDto) {
-    const categories = Object.values(ClassificacaoDRE);
     const data: any = {};
-    for (const cat of categories) {
+    for (const cat of LINHAS_DRE) {
       data[cat] = {
         total: 0,
         periodos: this.initializePeriodValues(periodos),
@@ -371,75 +395,20 @@ export class DreService {
     return {
       periodos,
       data,
-      // OUTROS não entra em nenhuma linha do resultado; a tela avisa quanto ficou de fora.
+      // Sem alocação não entra em nenhuma linha do resultado; a tela avisa quanto ficou de fora.
       naoClassificado: { receitas: 0, despesas: 0 },
-      totais: {
-        receitaBruta: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        impostosDeducoes: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        receitaLiquida: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        custoServicos: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        lucroBruto: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        despesasOperacionais: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        resultadoOperacional: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        despesasFinanceirasLiquidas: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        resultadoLiquido: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        investimentos: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        resultadoFinal: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        // Kept for legacy compatibility
-        lair: { total: 0, periodos: this.initializePeriodValues(periodos) },
-      },
-      margens: {
-        receitaLiquida: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        bruta: { total: 0, periodos: this.initializePeriodValues(periodos) },
-        resultadoOperacional: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        liquida: { total: 0, periodos: this.initializePeriodValues(periodos) },
-        resultadoFinal: {
-          total: 0,
-          periodos: this.initializePeriodValues(periodos),
-        },
-        // Kept for legacy compatibility
-        lair: { total: 0, periodos: this.initializePeriodValues(periodos) },
-      },
+      totais: this.initializeTotals(TOTAIS, periodos),
+      margens: this.initializeTotals(Object.keys(MARGENS), periodos),
     };
+  }
+
+  private initializeTotals(chaves: readonly string[], periodos: string[]) {
+    return Object.fromEntries(
+      chaves.map((chave) => [
+        chave,
+        { total: 0, periodos: this.initializePeriodValues(periodos) },
+      ]),
+    );
   }
 
   private initializePeriodValues(periodos: string[]) {
@@ -449,113 +418,63 @@ export class DreService {
   }
 
   private calculateFinalDRE(result: any, periodos: string[]) {
+    const { totais, margens } = result;
     for (const p of periodos) {
-      const data = result.data;
+      const soma = (...linhas: LinhaDre[]) =>
+        linhas.reduce((t, l) => t + Number(result.data[l].periodos[p]), 0);
+      const t = {} as Record<(typeof TOTAIS)[number], number>;
 
-      const recRec = data.RECEITA_RECORRENTE.periodos[p];
-      const recNaoRec = data.RECEITA_NAO_RECORRENTE.periodos[p];
-      const deducoes = data.DEDUCOES_RECEITA.periodos[p];
-      const impostosLucro = data.IMPOSTOS_LUCRO.periodos[p];
+      t.receitaBruta = soma('RECEITA_BRUTA_OBRAS', 'RECEITA_BRUTA_PROJETOS');
+      t.deducoes = soma('DEDUCOES_RECEITA');
+      t.receitaLiquida = t.receitaBruta - t.deducoes;
+      t.custosDiretos = soma(
+        'CUSTO_DIRETO_MATERIAIS',
+        'CUSTO_DIRETO_MAO_DE_OBRA',
+        'CUSTO_DIRETO_TERCEIRIZADOS',
+        'CUSTO_DIRETO_EQUIPAMENTOS',
+        'CUSTOS_A_DETALHAR',
+      );
+      t.custosIndiretos = soma(
+        'CUSTO_INDIRETO_OBRA',
+        'CUSTO_INDIRETO_TERCEIRIZADOS',
+      );
+      t.lucroBruto = t.receitaLiquida - t.custosDiretos - t.custosIndiretos;
+      t.despesasOperacionais = soma(
+        'DESPESAS_ADMINISTRATIVAS',
+        'DESPESAS_COMERCIAIS',
+        'DESPESAS_A_DETALHAR',
+      );
+      t.outrasOperacionais =
+        soma('OUTRAS_RECEITAS_OPERACIONAIS') -
+        soma('OUTRAS_DESPESAS_OPERACIONAIS');
+      t.resultadoOperacional =
+        t.lucroBruto - t.despesasOperacionais + t.outrasOperacionais;
+      t.resultadoFinanceiro =
+        soma('RECEITAS_FINANCEIRAS') - soma('DESPESAS_FINANCEIRAS');
+      t.resultadoAntesImpostos = t.resultadoOperacional + t.resultadoFinanceiro;
+      t.irpjCsll = soma('IRPJ_CSLL');
+      t.resultadoLiquido = t.resultadoAntesImpostos - t.irpjCsll;
 
-      // 1. Receita Bruta
-      const recBruta = recRec + recNaoRec;
-      result.totais.receitaBruta.periodos[p] = recBruta;
-
-      // 2. Impostos e deduções (DEDUCOES_RECEITA + IMPOSTOS_LUCRO)
-      const impDeducoes = deducoes + impostosLucro;
-      result.totais.impostosDeducoes.periodos[p] = impDeducoes;
-
-      // 3. Receita líquida (Receita Bruta - Impostos e deduções)
-      const recLiquida = recBruta - impDeducoes;
-      result.totais.receitaLiquida.periodos[p] = recLiquida;
-
-      // Margem (2/1) -> Receita líquida / Receita Bruta
-      result.margens.receitaLiquida.periodos[p] =
-        recBruta > 0 ? (recLiquida / recBruta) * 100 : 0;
-
-      // 4. Custo dos serviços prestados
-      const custos = data.CUSTO_SERVICOS_PRESTADOS.periodos[p];
-      result.totais.custoServicos.periodos[p] = custos;
-
-      // 5. Lucro bruto (Receita líquida - Custos)
-      const lucroBruto = recLiquida - custos;
-      result.totais.lucroBruto.periodos[p] = lucroBruto;
-
-      // Margem (3/2) -> Lucro bruto / Receita líquida
-      result.margens.bruta.periodos[p] =
-        recLiquida > 0 ? (lucroBruto / recLiquida) * 100 : 0;
-
-      // 6. Despesas Operacionais (Administrativas + Comerciais + Estruturais + Sócios)
-      const despesasOp =
-        data.DESPESA_ADMINISTRATIVA.periodos[p] +
-        data.DESPESA_COMERCIAL.periodos[p] +
-        data.DESPESA_ESTRUTURAL.periodos[p] +
-        data.DESPESA_SOCIOS.periodos[p];
-      result.totais.despesasOperacionais.periodos[p] = despesasOp;
-
-      // 7. Resultado operacional (Lucro bruto - Despesas Operacionais)
-      const resultadoOperacional = lucroBruto - despesasOp;
-      result.totais.resultadoOperacional.periodos[p] = resultadoOperacional;
-
-      // Margem (4/2) -> Resultado operacional / Receita líquida
-      result.margens.resultadoOperacional.periodos[p] =
-        recLiquida > 0 ? (resultadoOperacional / recLiquida) * 100 : 0;
-
-      // 8. Despesas financeiras líquidas (Despesas Financeiras - Receitas Financeiras)
-      const despesasFin = data.DESPESA_FINANCEIRA.periodos[p];
-      const recFin = data.RECEITA_FINANCEIRA.periodos[p];
-      const despesasFinLiquidas = despesasFin - recFin;
-      result.totais.despesasFinanceirasLiquidas.periodos[p] =
-        despesasFinLiquidas;
-
-      // 9. Resultado líquido (Resultado operacional - Despesas financeiras líquidas)
-      const resLiq = resultadoOperacional - despesasFinLiquidas;
-      result.totais.resultadoLiquido.periodos[p] = resLiq;
-
-      // Margem (5/2) -> Resultado líquido / Receita líquida
-      result.margens.liquida.periodos[p] =
-        recLiquida > 0 ? (resLiq / recLiquida) * 100 : 0;
-
-      // 10. Investimentos
-      const investimentos = data.INVESTIMENTOS.periodos[p];
-      result.totais.investimentos.periodos[p] = investimentos;
-
-      // 11. Resultado final (Resultado líquido - Investimentos)
-      const resFinal = resLiq - investimentos;
-      result.totais.resultadoFinal.periodos[p] = resFinal;
-
-      // Margem final -> Resultado final / Receita líquida
-      result.margens.resultadoFinal.periodos[p] =
-        recLiquida > 0 ? (resFinal / recLiquida) * 100 : 0;
-
-      // Legacy fields
-      result.totais.lair.periodos[p] =
-        resultadoOperacional - despesasFin + recFin;
-      result.margens.lair.periodos[p] =
-        recLiquida > 0
-          ? (result.totais.lair.periodos[p] / recLiquida) * 100
-          : 0;
+      for (const chave of TOTAIS) {
+        totais[chave].periodos[p] = t[chave];
+        totais[chave].total += t[chave];
+      }
     }
 
-    for (const key of Object.keys(result.totais)) {
-      result.totais[key].total = Object.values(
-        result.totais[key].periodos,
-      ).reduce((a: number, b: any) => a + Number(b), 0);
-    }
-
-    // Margem do período inteiro = total sobre total; a média dos meses distorce.
-    const bases: Record<string, [string, string]> = {
-      receitaLiquida: ['receitaLiquida', 'receitaBruta'],
-      bruta: ['lucroBruto', 'receitaLiquida'],
-      resultadoOperacional: ['resultadoOperacional', 'receitaLiquida'],
-      liquida: ['resultadoLiquido', 'receitaLiquida'],
-      resultadoFinal: ['resultadoFinal', 'receitaLiquida'],
-      lair: ['lair', 'receitaLiquida'],
-    };
-    for (const [key, [valor, base]] of Object.entries(bases)) {
-      const totalBase = result.totais[base].total;
-      result.margens[key].total =
-        totalBase > 0 ? (result.totais[valor].total / totalBase) * 100 : 0;
+    // A margem do período inteiro é total sobre total; a média dos meses distorce.
+    const percentual = (valor: number, base: number) =>
+      base > 0 ? (valor / base) * 100 : 0;
+    for (const [chave, base] of Object.entries(MARGENS)) {
+      margens[chave].total = percentual(
+        totais[chave].total,
+        totais[base].total,
+      );
+      for (const p of periodos) {
+        margens[chave].periodos[p] = percentual(
+          totais[chave].periodos[p],
+          totais[base].periodos[p],
+        );
+      }
     }
 
     console.log(`[DRE] Finalizando: ${periodos.length} períodos calculados`);
